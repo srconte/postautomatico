@@ -9,8 +9,8 @@ import shutil
 from datetime import date, datetime, timedelta
 
 from . import db
-from .agents import designer, editor_video, estrategista, redator, revisor
-from .config import agenda, settings
+from .agents import banco_imagens, designer, editor_video, estrategista, redator, revisor
+from .config import agenda, marca, settings
 
 log = logging.getLogger(__name__)
 
@@ -19,16 +19,43 @@ def _pasta(dia: date, nome: str):
     return settings().dir_midia / dia.isoformat() / nome
 
 
+def _busca(slide, i: int, visual: dict) -> str:
+    padrao = visual.get("buscas_padrao") or []
+    return slide.busca_imagem or (padrao[i % len(padrao)] if padrao else "")
+
+
+def escolher_estilo(post: db.Post) -> str:
+    estilos = marca().get("visual", {}).get("estilos") or ["gradiente"]
+    return estilos[(post.id or 0) % len(estilos)]
+
+
 def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
     """(Re)gera as artes e o vídeo de um post a partir do conteúdo."""
     dia = datetime.fromisoformat(post.agendado_para).date()
     pasta = _pasta(dia, f"{post.id:05d}_{post.formato}")
     if pasta.exists():
         shutil.rmtree(pasta)
-    artes = designer.criar_artes(conteudo, post.formato, pasta)
+    visual = marca().get("visual", {})
+    estilo = post.conteudo.get("estilo") or escolher_estilo(post)
+    post.conteudo["estilo"] = estilo
+
+    fotos: list = []
+    if estilo == "foto" and visual.get("usar_fotos", True) and banco_imagens.disponivel():
+        usadas: set[str] = set()
+        qtd = 1 if post.formato == "carrossel" else len(conteudo.slides)
+        fotos = [banco_imagens.buscar_foto(_busca(s, i, visual), True, usadas)
+                 for i, s in enumerate(conteudo.slides[:qtd])]
+    artes = designer.criar_artes(conteudo, post.formato, pasta, estilo, fotos)
     midias = list(artes)
     if post.formato == "reel":
-        midias.append(editor_video.montar_video(artes, pasta / "reel.mp4"))
+        cenas = [editor_video.Cena(imagem=a) for a in artes]
+        if visual.get("usar_videos") and banco_imagens.disponivel():
+            usados: set[str] = set()
+            textos = designer.legendas_video(conteudo, pasta)
+            for i, (c, s) in enumerate(zip(cenas, conteudo.slides)):
+                c.video = banco_imagens.buscar_video(_busca(s, i, visual), usados)
+                c.texto = textos[i]
+        midias.append(editor_video.montar_cenas(cenas, pasta / "reel.mp4"))
     post.midias = [m.relative_to(settings().dir_midia).as_posix() for m in midias]
     post.titulo, post.legenda = conteudo.titulo, conteudo.legenda
     post.conteudo = {**post.conteudo, **conteudo.model_dump()}

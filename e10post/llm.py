@@ -33,7 +33,7 @@ def cliente() -> anthropic.Anthropic:
     return _cliente[1]
 
 
-def gerar_estruturado(sistema: str, pedido: str, formato: type[T], esforco: str = "medium") -> T:
+def gerar_estruturado(sistema: str, pedido: str | list, formato: type[T], esforco: str = "medium") -> T:
     """Uma chamada ao Claude que devolve um objeto Pydantic validado."""
     resp = cliente().beta.messages.parse(
         model=settings().anthropic_model,

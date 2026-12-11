@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image
 
 from . import agendador, config, db
-from .agents import cacador, designer, publicador
+from .agents import banco_imagens, cacador, designer, diretor, estrategista, publicador
 from .agents.redator import Slide
 from .config import DIR_ASSETS_USUARIO, agenda, marca, pilares, settings
 from .orquestrador import amanha, conteudo_do_post, gerar_dia, refazer_com_ia, renderizar
@@ -95,8 +95,69 @@ def _linhas(txt: str) -> list[str]:
 # ======================================================================
 # Início e fila
 # ======================================================================
+EXEMPLO_TEXTO = """Ex.:
+SOBRE A E10: somos a E10 Educacional, treinamos equipes de provedores de internet em vendas, atendimento e parte técnica. Site e10educacional.com.br, @e10educacional.
+
+FOTOS: quero fotos de pessoas reais, equipes de vendas e atendimento trabalhando, técnicos de fibra em campo, ambiente de escritório moderno. Nada de foto com cara de banco de imagem forçada.
+
+VÍDEOS: reels curtos e dinâmicos, com texto grande na tela, cortes rápidos, clima motivador.
+
+ESTILO: usar as cores do logo, visual moderno e limpo, letras grandes.
+
+CONTEÚDO: dicas de vendas para vendedores de internet, frases motivacionais de vendas, o que a E10 faz e as vantagens, curiosidades de telecom e assuntos virais do setor.
+
+NÃO QUERO: prometer resultado garantido, falar de concorrente, política.
+
+QUANTIDADE: 1 post no feed, 1 reel e 4 stories por dia."""
+
+
+@app.get("/comecar", response_class=HTMLResponse)
+def comecar(request: Request, _=Depends(autenticar)):
+    reg = diretor.briefing_salvo()
+    v = marca().get("visual", {})
+    hoje = datetime.now(settings().fuso).date()
+    return render(request, "comecar.html", "comecar", "Meu texto e logo", registro=reg if reg.get("resumo") else None,
+                  texto=reg.get("texto", ""), exemplo=EXEMPLO_TEXTO, v=v, ts=int(datetime.now().timestamp()),
+                  tem_logo=config.caminho(v.get("logo", "assets/logo.png")).exists(),
+                  grade=estrategista.montar_grade(hoje))
+
+
+@app.post("/comecar")
+async def comecar_salvar(texto: str = Form(...), automatico: str | None = Form(None),
+                         logo: UploadFile | None = File(None), _=Depends(autenticar)):
+    if logo is not None and logo.filename:
+        try:
+            _salvar_logo(Image.open(logo.file))
+        except Exception:
+            return voltar("/comecar", "O arquivo do logo não é uma imagem válida.")
+    config.salvar_ajustes({"aprovacao_manual": automatico is None})
+    if settings().tem_claude:
+        em_segundo_plano("Diretor de Criação montando tudo a partir do seu texto", diretor.configurar, texto)
+        return voltar("/comecar", "Recebido! O Diretor de Criação está trabalhando. Atualize a página em 1–3 minutos.")
+    diretor.configurar(texto)
+    return voltar("/comecar", "Logo e texto salvos ✅ (cores aplicadas pelo logo)")
+
+
+@app.get("/logo")
+def ver_logo(_=Depends(autenticar)):
+    p = config.caminho(marca().get("visual", {}).get("logo", "assets/logo.png"))
+    if not p.exists():
+        _404()
+    return Response(p.read_bytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+def _salvar_logo(img: Image.Image) -> None:
+    DIR_ASSETS_USUARIO.mkdir(parents=True, exist_ok=True)
+    img.convert("RGBA").save(DIR_ASSETS_USUARIO / "logo.png")
+    m = dict(marca())
+    m["visual"] = {**m.get("visual", {}), "logo": "assets/logo.png"}
+    config.salvar_marca(m)
+
+
 @app.get("/", response_class=HTMLResponse)
 def inicio(request: Request, _=Depends(autenticar)):
+    if not diretor.briefing_salvo():
+        return RedirectResponse("/comecar", status_code=303)
     todos = db.listar(limite=1000)
     hoje = datetime.now(settings().fuso).date().isoformat()
     n = {
@@ -235,14 +296,9 @@ async def salvar_marca(request: Request, _=Depends(autenticar)):
 @app.post("/marca/logo")
 async def enviar_logo(arquivo: UploadFile = File(...), _=Depends(autenticar)):
     try:
-        img = Image.open(arquivo.file).convert("RGBA")
+        _salvar_logo(Image.open(arquivo.file))
     except Exception:
         return voltar("/marca", "Arquivo de imagem inválido.")
-    DIR_ASSETS_USUARIO.mkdir(parents=True, exist_ok=True)
-    img.save(DIR_ASSETS_USUARIO / "logo.png")
-    m = dict(marca())
-    m["visual"] = {**m.get("visual", {}), "logo": "assets/logo.png"}
-    config.salvar_marca(m)
     return voltar("/marca", "Logo atualizado ✅")
 
 
@@ -253,14 +309,23 @@ def remover_logo(_=Depends(autenticar)):
 
 
 @app.get("/previa")
-def previa(formato: str = "feed", titulo: str = "Quem pergunta mais, vende mais.",
+def previa(formato: str = "feed", titulo: str = "Quem pergunta mais, vende mais.", estilo: str = "",
            cor_primaria: str = "", cor_secundaria: str = "", cor_destaque: str = "", cor_texto: str = "",
            _=Depends(autenticar)):
     cores = {k: v for k, v in dict(cor_primaria=cor_primaria, cor_secundaria=cor_secundaria,
                                     cor_destaque=cor_destaque, cor_texto=cor_texto).items()
              if re.fullmatch(r"#[0-9a-fA-F]{6}", v)}
     formato = formato if formato in ("feed", "story", "carrossel") else "feed"
-    jpg = designer.previa(formato, titulo[:120], "Descubra a necessidade do cliente antes de falar de plano.", cores)
+    estilo = estilo if estilo in designer.ESTILOS else ""
+    foto = None
+    if estilo == "foto":
+        exemplos = sorted((settings().dir_dados / "banco").glob("*.jpg"))
+        foto = exemplos[0] if exemplos else None
+        if not foto and banco_imagens.disponivel():
+            buscas = marca().get("visual", {}).get("buscas_padrao") or ["sales team"]
+            foto = banco_imagens.buscar_foto(buscas[0])
+    jpg = designer.previa(formato, titulo[:120], "Descubra a necessidade do cliente antes de falar de plano.", cores,
+                          estilo, foto)
     return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
@@ -358,7 +423,8 @@ def pagina_ajustes(request: Request, teste: str = "", _=Depends(autenticar)):
 async def salvar_ajustes(request: Request, _=Depends(autenticar)):
     f = await request.form()
     novos = {k: str(f.get(k, "")).strip() for k in
-             ("anthropic_api_key", "anthropic_model", "ig_user_id", "ig_token", "ig_api_base", "url_publica", "fuso_horario")}
+             ("anthropic_api_key", "anthropic_model", "ig_user_id", "ig_token", "ig_api_base", "url_publica",
+              "fuso_horario", "pexels_api_key")}
     novos["modo_teste"] = "modo_teste" in f
     novos["aprovacao_manual"] = "aprovacao_manual" in f
     config.salvar_ajustes(novos)
@@ -373,6 +439,10 @@ def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
             r = cliente().messages.create(model=settings().anthropic_model, max_tokens=200,
                                           messages=[{"role": "user", "content": "Responda só: Conectado à E10!"}])
             resultado = "✅ Claude respondeu: " + "".join(b.text for b in r.content if b.type == "text")
+        elif qual == "pexels":
+            from .agents import banco_imagens
+            foto = banco_imagens.buscar_foto("sales team meeting")
+            resultado = f"✅ Pexels funcionando (foto de teste baixada: {foto.name})" if foto else "❌ Não consegui buscar fotos (confira a chave)"
         else:
             from .platforms.instagram import Instagram
             ig = Instagram()

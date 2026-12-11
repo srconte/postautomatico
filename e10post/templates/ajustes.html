@@ -17,6 +17,10 @@
   <label>Token de acesso <small>{{ '✅ configurado — deixe vazio para manter' if s.ig_token else '' }}</small></label>
   <input type="password" name="ig_token" autocomplete="off">
   <label>Endereço da API <small>(normalmente não precisa mudar)</small></label><input type="text" name="ig_api_base" value="{{ s.ig_api_base }}">
+  <h3 style="margin-top:22px">📷 Fotos e vídeos reais (Pexels)</h3>
+  <label>Chave da API do Pexels <small>{{ '✅ configurada — deixe vazio para manter' if s.pexels_api_key else 'grátis em pexels.com/api' }}</small></label>
+  <input type="password" name="pexels_api_key" autocomplete="off">
+  <p class="mini">Banco de fotos e vídeos gratuito, liberado para uso comercial. Sem a chave, as artes usam fundos com as cores da marca.</p>
   <h3 style="margin-top:22px">🌐 Servidor</h3>
   <label>Endereço público do painel <small>(HTTPS — o Instagram baixa as imagens daqui)</small></label><input type="text" name="url_publica" value="{{ s.url_publica }}">
   <label>Fuso horário</label><input type="text" name="fuso_horario" value="{{ s.fuso_horario }}">
@@ -27,6 +31,7 @@
     <form method="post" action="/ajustes/testar" class="linha">
       <button class="btn cinza" name="qual" value="claude">Testar Claude</button>
       <button class="btn cinza" name="qual" value="instagram">Testar Instagram</button>
+      <button class="btn cinza" name="qual" value="pexels">Testar Pexels</button>
     </form>
     {% if teste %}<pre style="white-space:pre-wrap;font-size:13px;background:#f6f8fb;padding:10px;border-radius:8px">{{ teste }}</pre>{% endif %}
   </div>

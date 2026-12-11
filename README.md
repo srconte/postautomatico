@@ -4,6 +4,29 @@ Sistema que **cria e publica conteúdo todos os dias** para a E10 Educacional.
 Fase 1: **Instagram** (feed, carrossel, stories e reels). A estrutura já está
 pronta para **YouTube Shorts** (fase 2) e **TikTok** (fase 3).
 
+## Como usar (o jeito fácil) ✨
+
+Você só faz isto **uma vez**, na página **"Meu texto e logo"** do painel:
+
+1. Envia o **logo** da E10.
+2. Escreve um **texto** de como quer o conteúdo: como devem ser as fotos, os vídeos, o estilo,
+   os assuntos, o que não falar e quantos posts por dia.
+3. Clica em **🚀 Configurar tudo**.
+
+O agente **Diretor de Criação** lê o seu texto, olha o logo, pesquisa a E10 na internet e configura
+sozinho: cores (tiradas do logo), estilo das artes, fotos e vídeos reais, tipos de post e horários.
+Daí para frente os agentes criam e postam **todos os dias sem você fazer nada**.
+Se a E10 mudar algo, você só edita o texto e clica de novo.
+
+![Meu texto e logo](docs/telas/meu-texto-e-logo.png)
+
+Estilos de arte que o Diretor pode escolher (aqui com um logo de exemplo):
+![Estilos](docs/exemplos/estilos.jpg)
+
+> **Fotos e vídeos reais** vêm do [Pexels](https://www.pexels.com/api/) (gratuito, uso comercial
+> liberado). Crie a chave grátis e cole em **Configurações**. Sem ela, as artes usam fundos
+> com as cores da marca.
+
 ## É um site 🌐
 
 O sistema é um **site (painel web)** que fica ligado 24h na sua VPS. Você acessa pelo
@@ -31,12 +54,14 @@ Tudo que você altera no painel vale **na hora** e fica salvo em `data/config/`
 
 | Agente | Setor | O que faz |
 |---|---|---|
+| 🎬 **Diretor de Criação** (`agents/diretor.py`) | Direção | Lê o seu texto + logo, pesquisa a E10 e configura marca, cores, estilos, fotos/vídeos, tipos de post e agenda |
 | 🧭 **Estrategista** (`agents/estrategista.py`) | Planejamento | Monta a pauta do dia a partir da `agenda.yaml`, escolhe temas sem repetir os anteriores |
 | 🔎 **Caçador de Tendências** (`agents/cacador.py`) | Pesquisa | Pesquisa na web o que está viralizando em telecom e sugere como a E10 pode recriar |
 | ✍️ **Redator** (`agents/redator.py`) | Copy | Escreve o texto das artes, legendas, hashtags e roteiros dos reels |
 | ✅ **Revisor** (`agents/revisor.py`) | Qualidade | Barra promessas falsas, números inventados, erros de português e o que estiver na lista "proibido" |
-| 🎨 **Designer** (`agents/designer.py`) | Arte | Gera as imagens com as cores/logo da E10 (feed 1080×1350, stories 1080×1920) |
-| 🎬 **Editor de Vídeo** (`agents/editor_video.py`) | Vídeo | Transforma o roteiro em Reel MP4 com movimento, transições e música |
+| 🎨 **Designer** (`agents/designer.py`) | Arte | Gera as imagens com cores/logo da E10 em 4 estilos (foto, degradê, claro, bloco) |
+| 📷 **Banco de imagens** (`agents/banco_imagens.py`) | Acervo | Busca fotos e vídeos reais no Pexels seguindo a sua direção de imagem |
+| 🎞️ **Editor de Vídeo** (`agents/editor_video.py`) | Vídeo | Monta o Reel MP4: vídeos reais com o texto por cima (ou artes animadas), transições e música |
 | 📤 **Publicador** (`agents/publicador.py`) | Publicação | Posta no horário certo pela API oficial do Instagram |
 
 Os agentes usam o **Claude** (API da Anthropic) como cérebro. O fluxo diário:

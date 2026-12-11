@@ -13,7 +13,9 @@ def descricao_pilar(chave: str) -> str:
 def contexto_marca() -> str:
     """Ficha da marca em texto, colocada no início do prompt de todos os agentes."""
     m = dict(marca())
-    m.pop("visual", None)
+    visual = m.pop("visual", {}) or {}
+    if visual.get("direcao_de_imagem"):
+        m["direcao_de_imagem"] = visual["direcao_de_imagem"]
     return "FICHA OFICIAL DA MARCA (fonte única de verdade sobre a empresa):\n" + yaml.safe_dump(
         m, allow_unicode=True, sort_keys=False
     )

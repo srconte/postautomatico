@@ -14,6 +14,8 @@ from .estrategista import Pauta
 class Slide(BaseModel):
     titulo: str = Field(description="Texto grande da arte (curto e forte)")
     texto: str = Field(default="", description="Texto de apoio menor (pode ser vazio)")
+    busca_imagem: str = Field(default="", description="2 a 4 palavras EM INGLÊS para achar foto/vídeo de banco "
+                              "que combine com esta cena, seguindo a direção de imagem da marca")
 
 
 class Conteudo(BaseModel):
@@ -48,14 +50,17 @@ def escrever(p: Pauta) -> Conteudo:
         "- Respeite a lista 'proibido' da ficha.\n"
         "- Frases e dicas devem ser autorais (não copie frases famosas sem dar o crédito).\n"
         "- Legenda: gancho na 1ª linha, parágrafos curtos, termine com chamada para ação.\n"
-        "- Hashtags: 8 a 15, misturando as da marca com específicas do assunto.\n\n" + contexto_marca()
+        "- Hashtags: 8 a 15, misturando as da marca com específicas do assunto.\n"
+        "- As 'diretrizes_do_dono' da ficha são ordens do dono da empresa: siga sempre.\n\n" + contexto_marca()
     )
     pedido = (
         f"Formato: {p.formato}\nTipo de conteúdo: {descricao_pilar(p.pilar)}\n"
         f"Tema: {p.tema or '(escolha você)'}\nÂngulo/gancho: {p.angulo or '(escolha você)'}\n"
         + (f"Referência viral (use só como inspiração, recrie com o olhar da E10): {p.referencia}\n" if p.referencia else "")
         + f"Regras do formato: {REGRAS_FORMATO[p.formato]}\n"
-        f"Chamada padrão da marca: {m.get('chamada_padrao', '')}"
+        + (f"Direção de imagem da marca (para o campo busca_imagem): {m.get('visual', {}).get('direcao_de_imagem', '')}\n"
+           if m.get("visual", {}).get("usar_fotos") or m.get("visual", {}).get("usar_videos") else "")
+        + f"Chamada padrão da marca: {m.get('chamada_padrao', '')}"
     )
     return gerar_estruturado(sistema, pedido, Conteudo, esforco="medium")
 

@@ -49,8 +49,9 @@ CAMPOS_AJUSTES = {
     "ig_api_base": ("IG_API_BASE", "https://graph.facebook.com/v23.0"),
     "youtube_client_secret": ("YOUTUBE_CLIENT_SECRET_FILE", ""),
     "tiktok_token": ("TIKTOK_ACCESS_TOKEN", ""),
+    "pexels_api_key": ("PEXELS_API_KEY", ""),
 }
-SEGREDOS = {"anthropic_api_key", "ig_token", "tiktok_token"}
+SEGREDOS = {"anthropic_api_key", "ig_token", "tiktok_token", "pexels_api_key"}
 
 
 @dataclass
@@ -66,6 +67,7 @@ class Settings:
     ig_api_base: str = ""
     youtube_client_secret: str = ""
     tiktok_token: str = ""
+    pexels_api_key: str = ""
     painel_usuario: str = os.getenv("PAINEL_USUARIO", "admin")
     painel_senha: str = os.getenv("PAINEL_SENHA", "")
 
