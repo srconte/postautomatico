@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% from "_card.html" import card %}
+{% block corpo %}
+<h1>Editar post #{{ p.id }}</h1><p class="sub">{{ p.formato }} · {{ nome_pilar }} · status: {{ p.status|replace('_',' ') }}</p>
+<div class="duas">
+<div>
+  <form method="post" class="card">
+    <h3>Textos das artes</h3>
+    <p class="mini">Cada bloco é uma imagem ({{ 'cena do vídeo' if p.formato=='reel' else 'slide' }}). Ao salvar, a arte é refeita.</p>
+    {% for sl in slides %}
+      <label>{{ 'Cena' if p.formato=='reel' else 'Slide' }} {{ loop.index }} — texto grande</label>
+      <input type="text" name="slide_titulo" value="{{ sl.titulo }}">
+      <label><small>texto de apoio</small></label>
+      <input type="text" name="slide_texto" value="{{ sl.texto }}">
+    {% endfor %}
+    {% if p.formato in ('carrossel','reel') %}<p class="mini">Para adicionar um slide, preencha os campos vazios abaixo.</p>
+      <label>Novo — texto grande</label><input type="text" name="slide_titulo"><label><small>texto de apoio</small></label><input type="text" name="slide_texto">{% endif %}
+    <label>Legenda</label><textarea name="legenda" style="min-height:160px">{{ p.legenda }}</textarea>
+    <label>Hashtags <small>(separadas por espaço)</small></label><input type="text" name="hashtags" value="{{ (p.conteudo.hashtags or [])|join(' ') }}">
+    <label>Data e hora da publicação</label><input type="datetime-local" name="quando" value="{{ p.agendado_para[:16] }}">
+    <div class="sticky">
+      <button class="btn azul" name="acao" value="salvar">💾 Salvar e refazer arte</button>
+      <button class="btn verde" name="acao" value="salvar_aprovar">Salvar e aprovar</button>
+    </div>
+  </form>
+  <form method="post" class="card" style="margin-top:16px">
+    <h3>🤖 Pedir nova versão para a IA</h3>
+    <label>O que mudar? <small>(opcional)</small></label>
+    <input type="text" name="instrucao" placeholder="Ex.: mais curto, falar de retenção de clientes, tom mais divertido">
+    <button class="btn cinza" name="acao" value="refazer_ia" style="margin-top:10px">Refazer com IA</button>
+  </form>
+</div>
+<div>{{ card(p) }}</div>
+</div>
+{% endblock %}

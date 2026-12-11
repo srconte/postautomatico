@@ -1,3 +1,5 @@
+import dataclasses
+import json
 import subprocess
 from datetime import date
 
@@ -79,11 +81,9 @@ def test_instagram_carrossel_fluxo_api(monkeypatch):
         f.write_bytes(b"x")
         arquivos.append(f)
 
-    object.__setattr__(settings(), "modo_teste", False)
-    try:
-        r = ig.publicar("carrossel", arquivos, "legenda")
-    finally:
-        object.__setattr__(settings(), "modo_teste", True)
+    real = dataclasses.replace(settings(), modo_teste=False)
+    monkeypatch.setattr("e10post.platforms.instagram.settings", lambda: real)
+    r = ig.publicar("carrossel", arquivos, "legenda")
 
     assert r.id_externo == "M1" and r.link.endswith("/p/x")
     criacoes = [q for m, path, q in chamadas if m == "POST" and path.endswith("/media")]
@@ -96,12 +96,64 @@ def test_painel_protegido_e_midia_publica():
     from fastapi.testclient import TestClient
     from e10post.web import app
 
+    A = ("admin", "teste")
     with TestClient(app) as c:
         assert c.get("/").status_code == 401
-        r = c.get("/", auth=("admin", "teste"))
-        assert r.status_code == 200 and "E10 Post" in r.text
+        for url in ("/", "/fila", "/fila?status=publicado", "/tendencias", "/marca", "/agenda", "/tipos", "/ajustes"):
+            r = c.get(url, auth=A)
+            assert r.status_code == 200, url
         p = db.listar()[0]
-        assert c.get(f"/midia/{p.midias[0]}").status_code == 200
-        r = c.post(f"/post/{p.id}", data={"acao": "aprovar", "legenda": "nova"}, auth=("admin", "teste"),
-                   follow_redirects=False)
+        assert c.get(f"/midia/{p.midias[0]}").status_code == 200  # sem senha (Meta baixa daqui)
+        r = c.post(f"/post/{p.id}/rapido", data={"acao": "aprovar"}, auth=A, follow_redirects=False)
         assert r.status_code == 303 and db.buscar(p.id).status == db.APROVADO
+        assert c.get(f"/post/{p.id}", auth=A).status_code == 200
+        assert c.get("/previa?formato=story&cor_primaria=%23ff0000", auth=A).headers["content-type"] == "image/jpeg"
+
+
+def test_editar_post_refaz_arte():
+    from fastapi.testclient import TestClient
+    from e10post.web import app
+
+    p = next(x for x in db.listar() if x.formato == "feed")
+    antes = (settings().dir_midia / p.midias[0]).stat().st_mtime_ns
+    with TestClient(app) as c:
+        r = c.post(f"/post/{p.id}", auth=("admin", "teste"), follow_redirects=False, data={
+            "acao": "salvar_aprovar", "slide_titulo": ["Título novo"], "slide_texto": ["apoio"],
+            "legenda": "Legenda nova", "hashtags": "#a #b", "quando": "2030-02-01T10:15"})
+    assert r.status_code == 303
+    p = db.buscar(p.id)
+    assert p.titulo == "Título novo" and p.legenda == "Legenda nova" and p.status == db.APROVADO
+    assert p.agendado_para.startswith("2030-02-01T10:15") and p.conteudo["hashtags"] == ["#a", "#b"]
+    assert (settings().dir_midia / p.midias[0]).stat().st_mtime_ns != antes
+
+
+def test_personalizacao_pelo_painel():
+    from fastapi.testclient import TestClient
+    from e10post.config import agenda, marca, pilares
+    from e10post.web import app
+
+    A = ("admin", "teste")
+    with TestClient(app) as c:
+        r = c.post("/marca", auth=A, follow_redirects=False, data={
+            "nome": "E10 Teste", "servicos": "Curso A\nCurso B\n", "hashtags_base": "e10 #vendas",
+            "cor_primaria": "#112233", "cor_secundaria": "#445566", "cor_destaque": "#778899", "cor_texto": "#ffffff"})
+        assert r.status_code == 303
+        assert marca()["nome"] == "E10 Teste" and marca()["servicos"] == ["Curso A", "Curso B"]
+        assert marca()["hashtags_base"] == ["#e10", "#vendas"] and marca()["visual"]["cor_primaria"] == "#112233"
+
+        tipos = [{"chave": k, **v} for k, v in pilares().items()] + [{"nome": "Depoimento de cliente", "descricao": "x"}]
+        c.post("/tipos", auth=A, data={"dados": json.dumps(tipos)})
+        assert "depoimento_de_cliente" in pilares()
+
+        ag = {"hora_tendencias": "18:00", "hora_geracao": "21:30", "horario_repost": "22:00", "instagram": {
+            "feed": [{"horario": "09:00", "pilares_rotativos": ["depoimento_de_cliente", "inexistente"]}],
+            "reels": [], "stories": [{"horario": "25:00", "pilar": "frase_vendas"}, {"horario": "10:00", "pilar": "frase_vendas"}]}}
+        c.post("/agenda", auth=A, data={"dados": json.dumps(ag)})
+        a = agenda()
+        assert a["hora_geracao"] == "21:30"
+        assert a["instagram"]["feed"] == [{"horario": "09:00", "pilares_rotativos": ["depoimento_de_cliente"]}]
+        assert a["instagram"]["stories"] == [{"horario": "10:00", "pilar": "frase_vendas"}]
+        assert len(estrategista.montar_grade(date(2031, 1, 1))) == 2
+
+        c.post("/ajustes", auth=A, data={"modo_teste": "on", "ig_user_id": "999"})
+        assert settings().ig_user_id == "999" and settings().modo_teste and not settings().aprovacao_manual

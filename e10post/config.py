@@ -1,9 +1,16 @@
-"""Carrega .env, marca.yaml e agenda.yaml."""
+"""Configuração dinâmica.
+
+- Padrões de fábrica: config/marca.yaml e config/agenda.yaml (no repositório)
+- O que você altera pelo painel fica em data/config/ (não se perde em atualizações)
+- Ajustes técnicos (chaves, modo teste...) ficam em data/config/ajustes.json
+  e têm prioridade sobre o .env
+Tudo é relido automaticamente quando o arquivo muda: não precisa reiniciar.
+"""
 from __future__ import annotations
 
+import json
 import os
-from dataclasses import dataclass, field
-from functools import lru_cache
+from dataclasses import dataclass, fields
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -13,62 +20,180 @@ from dotenv import load_dotenv
 RAIZ = Path(__file__).resolve().parent.parent
 load_dotenv(RAIZ / ".env")
 
+DIR_DADOS = Path(os.getenv("DIR_DADOS", str(RAIZ / "data")))
+DIR_CONFIG_USUARIO = DIR_DADOS / "config"
+DIR_ASSETS_USUARIO = DIR_DADOS / "assets"   # logo e músicas enviados pelo painel
 
-def _bool(nome: str, padrao: bool) -> bool:
-    v = os.getenv(nome)
+
+def _bool(v, padrao: bool) -> bool:
     if v is None or v == "":
         return padrao
-    return v.strip().lower() in ("1", "true", "sim", "yes", "on")
+    if isinstance(v, bool):
+        return v
+    return str(v).strip().lower() in ("1", "true", "sim", "yes", "on")
 
 
-@dataclass(frozen=True)
+# ----------------------------------------------------------------------
+# Ajustes técnicos
+# ----------------------------------------------------------------------
+# campo -> (variável do .env, padrão)
+CAMPOS_AJUSTES = {
+    "anthropic_api_key": ("ANTHROPIC_API_KEY", ""),
+    "anthropic_model": ("ANTHROPIC_MODEL", "claude-opus-5-5"),
+    "fuso_horario": ("FUSO_HORARIO", "America/Sao_Paulo"),
+    "url_publica": ("URL_PUBLICA", "http://localhost:8000"),
+    "aprovacao_manual": ("APROVACAO_MANUAL", True),
+    "modo_teste": ("MODO_TESTE", True),
+    "ig_user_id": ("IG_USER_ID", ""),
+    "ig_token": ("IG_ACCESS_TOKEN", ""),
+    "ig_api_base": ("IG_API_BASE", "https://graph.facebook.com/v23.0"),
+    "youtube_client_secret": ("YOUTUBE_CLIENT_SECRET_FILE", ""),
+    "tiktok_token": ("TIKTOK_ACCESS_TOKEN", ""),
+}
+SEGREDOS = {"anthropic_api_key", "ig_token", "tiktok_token"}
+
+
+@dataclass
 class Settings:
-    anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-opus-5-5")
-    tem_claude: bool = bool(os.getenv("ANTHROPIC_API_KEY"))
-    fuso: ZoneInfo = field(default_factory=lambda: ZoneInfo(os.getenv("FUSO_HORARIO", "America/Sao_Paulo")))
-    dir_dados: Path = Path(os.getenv("DIR_DADOS", str(RAIZ / "data")))
-    url_publica: str = os.getenv("URL_PUBLICA", "http://localhost:8000").rstrip("/")
-    aprovacao_manual: bool = _bool("APROVACAO_MANUAL", True)
-    modo_teste: bool = _bool("MODO_TESTE", True)  # não publica de verdade
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-opus-5-5"
+    fuso_horario: str = "America/Sao_Paulo"
+    url_publica: str = ""
+    aprovacao_manual: bool = True
+    modo_teste: bool = True
+    ig_user_id: str = ""
+    ig_token: str = ""
+    ig_api_base: str = ""
+    youtube_client_secret: str = ""
+    tiktok_token: str = ""
     painel_usuario: str = os.getenv("PAINEL_USUARIO", "admin")
     painel_senha: str = os.getenv("PAINEL_SENHA", "")
-    # Instagram (Graph API)
-    ig_user_id: str = os.getenv("IG_USER_ID", "")
-    ig_token: str = os.getenv("IG_ACCESS_TOKEN", "")
-    ig_api_base: str = os.getenv("IG_API_BASE", "https://graph.facebook.com/v23.0")
-    # YouTube / TikTok (fases seguintes)
-    youtube_client_secret: str = os.getenv("YOUTUBE_CLIENT_SECRET_FILE", "")
-    tiktok_token: str = os.getenv("TIKTOK_ACCESS_TOKEN", "")
+
+    @property
+    def tem_claude(self) -> bool:
+        return bool(self.anthropic_api_key)
+
+    @property
+    def fuso(self) -> ZoneInfo:
+        return ZoneInfo(self.fuso_horario)
+
+    @property
+    def dir_dados(self) -> Path:
+        return DIR_DADOS
 
     @property
     def dir_midia(self) -> Path:
-        return self.dir_dados / "midia"
+        return DIR_DADOS / "midia"
 
     @property
     def db_path(self) -> Path:
-        return self.dir_dados / "e10post.db"
+        return DIR_DADOS / "e10post.db"
 
 
-@lru_cache
+_ARQ_AJUSTES = DIR_CONFIG_USUARIO / "ajustes.json"
+_cache: dict[str, tuple[float, object]] = {}
+
+
+def _mtime(p: Path) -> float:
+    try:
+        return p.stat().st_mtime_ns
+    except FileNotFoundError:
+        return -1
+
+
+def ajustes_salvos() -> dict:
+    if _ARQ_AJUSTES.exists():
+        return json.loads(_ARQ_AJUSTES.read_text(encoding="utf-8"))
+    return {}
+
+
 def settings() -> Settings:
-    s = Settings()
-    s.dir_midia.mkdir(parents=True, exist_ok=True)
-    (s.dir_dados / "repost_autorizado").mkdir(parents=True, exist_ok=True)
+    chave = _mtime(_ARQ_AJUSTES)
+    em_cache = _cache.get("settings")
+    if em_cache and em_cache[0] == chave:
+        return em_cache[1]  # type: ignore[return-value]
+    salvos = ajustes_salvos()
+    valores = {}
+    for campo, (env, padrao) in CAMPOS_AJUSTES.items():
+        v = salvos.get(campo)
+        if v is None or v == "":
+            v = os.getenv(env, padrao)
+        valores[campo] = _bool(v, padrao) if isinstance(padrao, bool) else str(v)
+    valores["url_publica"] = valores["url_publica"].rstrip("/")
+    s = Settings(**valores)
+    for d in (s.dir_midia, DIR_DADOS / "repost_autorizado", DIR_CONFIG_USUARIO, DIR_ASSETS_USUARIO / "musicas"):
+        d.mkdir(parents=True, exist_ok=True)
+    _cache["settings"] = (chave, s)
     return s
 
 
-@lru_cache
+def salvar_ajustes(novos: dict) -> None:
+    atuais = ajustes_salvos()
+    for k, v in novos.items():
+        if k not in CAMPOS_AJUSTES:
+            continue
+        if k in SEGREDOS and not v:
+            continue  # campo de segredo vazio = manter o atual
+        atuais[k] = v
+    DIR_CONFIG_USUARIO.mkdir(parents=True, exist_ok=True)
+    _ARQ_AJUSTES.write_text(json.dumps(atuais, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# ----------------------------------------------------------------------
+# Marca e agenda (YAML)
+# ----------------------------------------------------------------------
+def _arquivo(nome: str) -> Path:
+    usuario = DIR_CONFIG_USUARIO / nome
+    return usuario if usuario.exists() else RAIZ / "config" / nome
+
+
+def _ler_yaml(nome: str) -> dict:
+    p = _arquivo(nome)
+    chave = (str(p), _mtime(p))
+    em_cache = _cache.get(nome)
+    if em_cache and em_cache[0] == chave:
+        return em_cache[1]  # type: ignore[return-value]
+    with open(p, encoding="utf-8") as f:
+        dados = yaml.safe_load(f) or {}
+    _cache[nome] = (chave, dados)  # type: ignore[assignment]
+    return dados
+
+
+def _salvar_yaml(nome: str, dados: dict) -> None:
+    DIR_CONFIG_USUARIO.mkdir(parents=True, exist_ok=True)
+    with open(DIR_CONFIG_USUARIO / nome, "w", encoding="utf-8") as f:
+        yaml.safe_dump(dados, f, allow_unicode=True, sort_keys=False, width=1000)
+
+
 def marca() -> dict:
-    with open(RAIZ / "config" / "marca.yaml", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+    return _ler_yaml("marca.yaml")
 
 
-@lru_cache
 def agenda() -> dict:
-    with open(RAIZ / "config" / "agenda.yaml", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+    return _ler_yaml("agenda.yaml")
+
+
+def salvar_marca(dados: dict) -> None:
+    _salvar_yaml("marca.yaml", dados)
+
+
+def salvar_agenda(dados: dict) -> None:
+    _salvar_yaml("agenda.yaml", dados)
+
+
+def pilares() -> dict[str, dict]:
+    """Tipos de conteúdo (editáveis no painel). chave -> {nome, descricao, carrossel}"""
+    return agenda().get("pilares", {})
 
 
 def caminho(rel: str) -> Path:
+    """Resolve caminhos de assets: primeiro o que foi enviado pelo painel, depois o repositório."""
     p = Path(rel)
-    return p if p.is_absolute() else RAIZ / p
+    if p.is_absolute():
+        return p
+    enviado = DIR_DADOS / rel
+    return enviado if enviado.exists() else RAIZ / p
+
+
+def pastas_musicas() -> list[Path]:
+    return [DIR_ASSETS_USUARIO / "musicas", RAIZ / "assets" / "musicas"]

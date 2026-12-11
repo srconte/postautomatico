@@ -21,14 +21,16 @@ class ErroLLM(RuntimeError):
     pass
 
 
-_cliente: anthropic.Anthropic | None = None
+_cliente: tuple[str, anthropic.Anthropic] | None = None
 
 
 def cliente() -> anthropic.Anthropic:
+    """Recria o cliente se a chave for trocada pelo painel."""
     global _cliente
-    if _cliente is None:
-        _cliente = anthropic.Anthropic()  # lê ANTHROPIC_API_KEY do ambiente
-    return _cliente
+    chave = settings().anthropic_api_key
+    if _cliente is None or _cliente[0] != chave:
+        _cliente = (chave, anthropic.Anthropic(api_key=chave))
+    return _cliente[1]
 
 
 def gerar_estruturado(sistema: str, pedido: str, formato: type[T], esforco: str = "medium") -> T:

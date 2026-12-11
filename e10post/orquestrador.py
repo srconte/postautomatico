@@ -19,31 +19,59 @@ def _pasta(dia: date, nome: str):
     return settings().dir_midia / dia.isoformat() / nome
 
 
-def produzir(pauta: estrategista.Pauta, dia: date) -> db.Post:
-    quando = estrategista.horario_para_iso(dia, pauta.horario)
-    conteudo = redator.escrever(pauta)
-    conteudo, parecer = revisor.revisar(pauta.formato, conteudo)
-
-    post = db.Post(plataforma=pauta.plataforma, formato=pauta.formato, pilar=pauta.pilar,
-                   agendado_para=quando, titulo=conteudo.titulo, legenda=conteudo.legenda,
-                   conteudo={**conteudo.model_dump(), "tema": pauta.tema, "angulo": pauta.angulo,
-                             "referencia": pauta.referencia})
-    post = db.salvar(post)  # pega o id para nomear a pasta
-
-    pasta = _pasta(dia, f"{post.id:05d}_{pauta.formato}")
-    artes = designer.criar_artes(conteudo, pauta.formato, pasta)
+def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
+    """(Re)gera as artes e o vídeo de um post a partir do conteúdo."""
+    dia = datetime.fromisoformat(post.agendado_para).date()
+    pasta = _pasta(dia, f"{post.id:05d}_{post.formato}")
+    if pasta.exists():
+        shutil.rmtree(pasta)
+    artes = designer.criar_artes(conteudo, post.formato, pasta)
     midias = list(artes)
-    if pauta.formato == "reel":
+    if post.formato == "reel":
         midias.append(editor_video.montar_video(artes, pasta / "reel.mp4"))
     post.midias = [m.relative_to(settings().dir_midia).as_posix() for m in midias]
+    post.titulo, post.legenda = conteudo.titulo, conteudo.legenda
+    post.conteudo = {**post.conteudo, **conteudo.model_dump()}
+    return db.salvar(post)
 
+
+def _status_pos_revisao(post: db.Post, parecer) -> None:
     post.revisao = "\n".join(parecer.problemas)
     if not parecer.aprovado:
         post.status = db.AGUARDANDO
         post.revisao = "REPROVADO PELO REVISOR:\n" + post.revisao
     else:
         post.status = db.AGUARDANDO if settings().aprovacao_manual else db.APROVADO
-    return db.salvar(post)
+
+
+def produzir(pauta: estrategista.Pauta, dia: date) -> db.Post:
+    quando = estrategista.horario_para_iso(dia, pauta.horario)
+    conteudo = redator.escrever(pauta)
+    conteudo, parecer = revisor.revisar(pauta.formato, conteudo)
+    post = db.salvar(db.Post(plataforma=pauta.plataforma, formato=pauta.formato, pilar=pauta.pilar,
+                             agendado_para=quando, titulo=conteudo.titulo,
+                             conteudo={"tema": pauta.tema, "angulo": pauta.angulo, "referencia": pauta.referencia}))
+    _status_pos_revisao(post, parecer)
+    return renderizar(post, conteudo)
+
+
+def refazer_com_ia(post: db.Post, instrucao: str = "") -> db.Post:
+    """Pede ao Redator uma nova versão do post (mesmo horário/formato)."""
+    c = post.conteudo
+    pauta = estrategista.Pauta(plataforma=post.plataforma, formato=post.formato, pilar=post.pilar,
+                               horario=post.agendado_para[11:16], tema=c.get("tema", ""),
+                               angulo=(c.get("angulo", "") + (f"\nPEDIDO DO GESTOR: {instrucao}" if instrucao else "")),
+                               referencia=c.get("referencia", ""))
+    conteudo = redator.escrever(pauta)
+    conteudo, parecer = revisor.revisar(post.formato, conteudo)
+    _status_pos_revisao(post, parecer)
+    return renderizar(post, conteudo)
+
+
+def conteudo_do_post(post: db.Post) -> redator.Conteudo:
+    c = post.conteudo
+    return redator.Conteudo(titulo=post.titulo, slides=c.get("slides", []), legenda=post.legenda,
+                            hashtags=c.get("hashtags", []))
 
 
 def importar_reposts(dia: date) -> list[db.Post]:

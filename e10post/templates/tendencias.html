@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>🔥 Tendências de telecom</h1>
+<p class="sub">O Caçador procura vídeos e assuntos virais todo dia às {{ agenda.hora_tendencias }}. Os Reels de “tendência” recriam a ideia com conteúdo próprio da E10.</p>
+<form method="post" action="/tendencias"><button class="btn azul">Caçar tendências agora</button></form><br>
+<div class="grid">{% for t in itens %}
+<div class="card"><span class="tag">{{ t.plataforma }}</span>{% if t.usada %}<span class="tag st-publicado">já usada</span>{% endif %}
+<h3><a href="{{ t.url }}" target="_blank">{{ t.titulo }}</a></h3>
+<p><b>Por que viralizou:</b> {{ t.por_que_viralizou }}</p><p><b>Ideia para a E10:</b> {{ t.ideia_e10 }}</p></div>
+{% else %}<p>Nenhuma tendência ainda.</p>{% endfor %}</div>
+{% endblock %}

@@ -4,6 +4,29 @@ Sistema que **cria e publica conteúdo todos os dias** para a E10 Educacional.
 Fase 1: **Instagram** (feed, carrossel, stories e reels). A estrutura já está
 pronta para **YouTube Shorts** (fase 2) e **TikTok** (fase 3).
 
+## É um site 🌐
+
+O sistema é um **site (painel web)** que fica ligado 24h na sua VPS. Você acessa pelo
+navegador do computador ou do celular em `https://seu-dominio` (com usuário e senha).
+Não é um .exe: se fosse um programa no seu PC, ele só postaria com o PC ligado.
+
+### Páginas do painel
+| Página | Para que serve |
+|---|---|
+| 🏠 **Início** | Resumo, status das conexões e botões "Gerar conteúdo de hoje/amanhã" |
+| 📋 **Fila de posts** | Ver cada post antes de ir ao ar: aprovar, rejeitar, publicar agora |
+| ✏️ **Editar post** | Mudar textos das artes, legenda, hashtags e horário (a arte é refeita na hora) ou pedir uma nova versão para a IA |
+| 🔥 **Tendências** | O que o Caçador encontrou de viral em telecom |
+| 🎨 **Marca e visual** | Dados da E10, serviços, vantagens, tom de voz, proibições, **cores (com prévia ao vivo)** e **logo** |
+| 🗓️ **Agenda e horários** | Quantos posts por dia, horários e tipos de conteúdo de cada horário |
+| 🧩 **Tipos de conteúdo** | Criar/editar tipos de post (ex.: "Depoimento", "Promoção do mês") e a instrução que a IA recebe |
+| ⚙️ **Configurações** | Chave do Claude, conta do Instagram, modo teste, aprovação manual, músicas dos Reels, testar conexões |
+
+Tudo que você altera no painel vale **na hora** e fica salvo em `data/config/`
+(os arquivos de `config/` são só os valores iniciais de fábrica).
+
+![Início](docs/telas/inicio.png)
+
 ## Como funciona: os agentes (um por setor)
 
 | Agente | Setor | O que faz |
@@ -53,7 +76,9 @@ Por isso o sistema faz assim:
 
 ## O que você precisa me enviar / preencher
 
-1. **`config/marca.yaml`** — tudo marcado com `PREENCHER`: descrição real da E10,
+Tudo isso pode ser preenchido direto no painel (página **Marca e visual**):
+
+1. **Dados da marca** — descrição real da E10,
    serviços, vantagens, provas sociais (números reais), @, site, WhatsApp e **cores**.
    Os agentes só afirmam sobre a E10 o que estiver nesse arquivo.
 2. **Logo** em PNG com fundo transparente → `assets/logo.png`
@@ -63,7 +88,8 @@ Por isso o sistema faz assim:
 ## Configuração
 
 ### 1. Chave do Claude
-Crie em <https://platform.claude.com> → *API keys* e coloque em `ANTHROPIC_API_KEY` no `.env`.
+Crie em <https://platform.claude.com> → *API keys* e cole em **Configurações** no painel
+(ou em `ANTHROPIC_API_KEY` no `.env`).
 Sem a chave o sistema roda em **modo demonstração** (textos de exemplo fixos).
 
 ### 2. Instagram (API oficial da Meta)
@@ -76,8 +102,7 @@ Sem a chave o sistema roda em **modo demonstração** (textos de exemplo fixos).
    (ou, melhor, crie um *Usuário do sistema* no Business Manager com token que não expira).
 4. Descubra o `IG_USER_ID`: no Graph API Explorer chame
    `GET /me/accounts?fields=instagram_business_account` — é o `id` dentro de `instagram_business_account`.
-5. Coloque `IG_USER_ID` e `IG_ACCESS_TOKEN` no `.env` e teste:
-   `docker compose exec app python -m e10post testar-instagram`
+5. Cole o ID e o token em **Configurações** no painel e clique em **Testar Instagram**.
 
 > A Meta baixa as imagens/vídeos por URL, por isso a VPS precisa de um **domínio com HTTPS**
 > (o Caddy do docker-compose faz o certificado automaticamente).
@@ -91,12 +116,18 @@ docker compose up -d --build
 Aponte o DNS do `DOMINIO` (registro A) para o IP da VPS. Painel: `https://SEU_DOMINIO/`
 (usuário/senha do `.env`).
 
-### 4. Ligando de verdade (recomendado em etapas)
-1. `MODO_TESTE=1` + `APROVACAO_MANUAL=1` → veja alguns dias de conteúdo no painel.
-2. `MODO_TESTE=0` + `APROVACAO_MANUAL=1` → publica só o que você aprovar.
-3. `MODO_TESTE=0` + `APROVACAO_MANUAL=0` → 100% automático (o Revisor continua barrando problemas).
+### Ver no seu computador antes (opcional)
+Com o [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado (Windows/Mac):
+```bash
+docker compose up --build app
+```
+Abra <http://localhost:8000> (usuário/senha do `.env`). Funciona tudo, menos publicar no
+Instagram de verdade (a Meta precisa de um endereço público com HTTPS, que é a VPS).
 
-Depois de mudar o `.env`: `docker compose up -d`.
+### 4. Ligando de verdade (recomendado em etapas, em **Configurações**)
+1. Modo teste ✅ + Aprovação manual ✅ → veja alguns dias de conteúdo no painel.
+2. Modo teste ❌ + Aprovação manual ✅ → publica só o que você aprovar.
+3. Modo teste ❌ + Aprovação manual ❌ → 100% automático (o Revisor continua barrando problemas).
 
 ## Comandos úteis
 ```bash

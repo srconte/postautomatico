@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -20,13 +21,23 @@ TAMANHOS = {
 MARGEM = 90
 
 
+_visual_temporario: ContextVar[dict | None] = ContextVar("visual_temporario", default=None)
+
+
+def _visual() -> dict:
+    """Cores/logo/fonte da marca (com ajustes temporários da prévia do painel)."""
+    v = dict(marca().get("visual", {}))
+    v.update(_visual_temporario.get() or {})
+    return v
+
+
 def _cor(hexa: str) -> tuple[int, int, int]:
     hexa = hexa.lstrip("#")
     return tuple(int(hexa[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
 
 
 def _fonte(tamanho: int, peso: str) -> ImageFont.FreeTypeFont:
-    caminho_fonte = caminho(marca()["visual"].get("fonte", "assets/fonts/Montserrat.ttf"))
+    caminho_fonte = caminho(_visual().get("fonte", "assets/fonts/Montserrat.ttf"))
     try:
         f = ImageFont.truetype(str(caminho_fonte), tamanho)
         try:
@@ -39,12 +50,16 @@ def _fonte(tamanho: int, peso: str) -> ImageFont.FreeTypeFont:
 
 
 @lru_cache
-def _glifos() -> set[int]:
+def _glifos_da_fonte(arquivo: str) -> frozenset[int]:
     try:
         from fontTools.ttLib import TTFont
-        return set(TTFont(str(caminho(marca()["visual"].get("fonte", "assets/fonts/Montserrat.ttf")))).getBestCmap())
+        return frozenset(TTFont(arquivo).getBestCmap())
     except Exception:
-        return set()
+        return frozenset()
+
+
+def _glifos() -> frozenset[int]:
+    return _glifos_da_fonte(str(caminho(_visual().get("fonte", "assets/fonts/Montserrat.ttf"))))
 
 
 def limpar(texto: str) -> str:
@@ -85,7 +100,7 @@ def _ajustar(draw, texto, peso, largura, altura_max, maior, menor, entrelinha=1.
 
 
 def _fundo(w: int, h: int, variante: int) -> Image.Image:
-    v = marca()["visual"]
+    v = _visual()
     c1, c2 = _cor(v["cor_primaria"]), _cor(v["cor_secundaria"])
     # gradiente diagonal: calculado em baixa resolução e ampliado (rápido)
     pw, ph = w // 10, h // 10
@@ -105,7 +120,7 @@ def _fundo(w: int, h: int, variante: int) -> Image.Image:
 
 
 def _logo(img: Image.Image, pos: str = "topo"):
-    v = marca()["visual"]
+    v = _visual()
     p = caminho(v.get("logo", "assets/logo.png"))
     w, h = img.size
     d = ImageDraw.Draw(img)
@@ -122,7 +137,7 @@ def _logo(img: Image.Image, pos: str = "topo"):
 
 def desenhar_slide(titulo: str, texto: str, formato: str, indice: int = 0, total: int = 1,
                    destino: Path | None = None) -> Path:
-    v = marca()["visual"]
+    v = _visual()
     titulo, texto = limpar(titulo), limpar(texto)
     w, h = TAMANHOS[formato]
     img = _fundo(w, h, indice)
@@ -179,3 +194,14 @@ def criar_artes(conteudo: Conteudo, formato: str, pasta: Path) -> list[Path]:
         desenhar_slide(s.titulo, s.texto, fmt, i, total, pasta / f"slide_{i + 1:02d}.jpg")
         for i, s in enumerate(conteudo.slides)
     ]
+
+
+def previa(formato: str, titulo: str, texto: str, visual: dict | None = None) -> bytes:
+    """Imagem de exemplo para o painel (não salva nada)."""
+    token = _visual_temporario.set(visual or None)
+    try:
+        destino = settings().dir_dados / "previa" / f"previa_{formato}.jpg"
+        desenhar_slide(titulo, texto, formato, 0, 3 if formato == "carrossel" else 1, destino)
+        return destino.read_bytes()
+    finally:
+        _visual_temporario.reset(token)

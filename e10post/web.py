@@ -1,45 +1,52 @@
-"""Painel web: aprovar/editar posts, ver tendências e servir as mídias.
+"""Painel web (site) do E10 Post Automático.
 
 /midia/... é público (a API do Instagram precisa baixar as imagens/vídeos).
-Todo o resto pede usuário e senha (PAINEL_USUARIO / PAINEL_SENHA).
+Todo o resto pede usuário e senha (PAINEL_USUARIO / PAINEL_SENHA do .env).
 """
 from __future__ import annotations
 
-import html
+import json
 import logging
 import os
+import re
 import secrets
 import threading
+import unicodedata
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
 
-from fastapi import Depends, FastAPI, Form, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from PIL import Image
 
-from . import agendador, db
-from .agents import cacador, publicador
-from .config import settings
-from .orquestrador import amanha, gerar_dia
+from . import agendador, config, db
+from .agents import cacador, designer, publicador
+from .agents.redator import Slide
+from .config import DIR_ASSETS_USUARIO, agenda, marca, pilares, settings
+from .orquestrador import amanha, conteudo_do_post, gerar_dia, refazer_com_ia, renderizar
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger(__name__)
+AQUI = Path(__file__).parent
 seguranca = HTTPBasic()
 
 
 def autenticar(cred: HTTPBasicCredentials = Depends(seguranca)) -> str:
     s = settings()
     if not s.painel_senha:
-        raise HTTPException(500, "Defina PAINEL_SENHA no .env")
+        raise HTTPException(500, "Defina PAINEL_SENHA no arquivo .env")
     ok = secrets.compare_digest(cred.username, s.painel_usuario) and secrets.compare_digest(cred.password, s.painel_senha)
     if not ok:
-        raise HTTPException(401, "Não autorizado", headers={"WWW-Authenticate": "Basic"})
+        raise HTTPException(401, "Usuário ou senha incorretos", headers={"WWW-Authenticate": "Basic"})
     return cred.username
 
 
 @asynccontextmanager
 async def ciclo(app: FastAPI):
-    # SEM_AGENDADOR=1 sobe só o painel (útil em testes)
     sched = None if os.getenv("SEM_AGENDADOR") else agendador.iniciar()
     yield
     if sched:
@@ -48,89 +55,120 @@ async def ciclo(app: FastAPI):
 
 app = FastAPI(title="E10 Post Automático", lifespan=ciclo)
 app.mount("/midia", StaticFiles(directory=settings().dir_midia), name="midia")
+app.mount("/static", StaticFiles(directory=AQUI / "static"), name="static")
+tpl = Jinja2Templates(directory=AQUI / "templates")
+tpl.env.globals["videos_de"] = lambda p: [m for m in p.midias if m.endswith(".mp4")]
+tpl.env.globals["imagens_de"] = lambda p: [m for m in p.midias if m.endswith(".jpg")]
 
-CSS = """
-body{font-family:system-ui,sans-serif;margin:0;background:#f3f5f9;color:#1b2430}
-header{background:#0B2D5B;color:#fff;padding:14px 24px;display:flex;gap:20px;align-items:center}
-header a{color:#fff;text-decoration:none;font-weight:600}
-main{padding:20px 24px;max-width:1300px;margin:auto}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
-.card{background:#fff;border-radius:10px;padding:14px;box-shadow:0 1px 3px #0002}
-.card img,.card video{width:100%;border-radius:6px;background:#000}
-.thumbs{display:flex;gap:4px;overflow-x:auto}.thumbs img{width:70px}
-.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;background:#e3e9f3;margin-right:4px}
-.st-aguardando_aprovacao{background:#fff3cd}.st-aprovado{background:#d1ecf1}.st-publicado{background:#d4edda}
-.st-erro,.st-rejeitado{background:#f8d7da}
-textarea{width:100%;min-height:110px;font:inherit;font-size:13px}
-button{border:0;border-radius:6px;padding:7px 12px;cursor:pointer;font-weight:600;margin:3px 2px}
-.ok{background:#198754;color:#fff}.no{background:#dc3545;color:#fff}.neutro{background:#0B2D5B;color:#fff}
-.aviso{font-size:12px;color:#8a4b00;white-space:pre-wrap}.erro{font-size:12px;color:#b00020}
-"""
+# ---------- tarefas demoradas em segundo plano ----------
+_tarefas: dict[str, str] = {}
 
 
-def pagina(titulo: str, corpo: str) -> HTMLResponse:
-    s = settings()
-    modo = " · <b style='color:#FFC107'>MODO TESTE (não publica de verdade)</b>" if s.modo_teste else ""
-    return HTMLResponse(f"""<!doctype html><html lang=pt-br><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>{titulo}</title><style>{CSS}</style>
-<header><b>E10 Post Automático</b><a href="/">Fila</a><a href="/?status=publicado">Publicados</a>
-<a href="/tendencias">Tendências</a><span style="font-size:13px">{modo}</span></header><main>{corpo}</main></html>""")
+def em_segundo_plano(nome: str, fn, *args) -> None:
+    def rodar():
+        _tarefas[nome] = nome
+        try:
+            fn(*args)
+        except Exception:
+            log.exception("Erro em %s", nome)
+        finally:
+            _tarefas.pop(nome, None)
+    if nome not in _tarefas:
+        threading.Thread(target=rodar, daemon=True).start()
 
 
-def _card(p: db.Post) -> str:
-    e = html.escape
-    midias = [f"/midia/{m}" for m in p.midias]
-    video = next((m for m in midias if m.endswith(".mp4")), None)
-    imgs = [m for m in midias if m.endswith(".jpg")]
-    if video:
-        preview = f"<video src='{video}' controls preload=metadata></video>"
-    elif imgs:
-        preview = f"<img src='{imgs[0]}'>" + (
-            "<div class=thumbs>" + "".join(f"<a href='{i}' target=_blank><img src='{i}'></a>" for i in imgs[1:]) + "</div>"
-            if len(imgs) > 1 else "")
-    else:
-        preview = ""
-    acoes = ""
-    if p.status in (db.AGUARDANDO, db.ERRO, db.REJEITADO, db.APROVADO):
-        acoes = f"""<form method=post action="/post/{p.id}">
-<textarea name=legenda>{e(p.legenda)}</textarea>
-<button class=ok name=acao value=aprovar>Aprovar</button>
-<button class=neutro name=acao value=agora>Publicar agora</button>
-<button class=no name=acao value=rejeitar>Rejeitar</button></form>"""
-    link = f"<a href='{e(p.link)}' target=_blank>ver no Instagram</a>" if p.link else ""
-    return f"""<div class=card><div><span class="tag st-{p.status}">{p.status.replace('_', ' ')}</span>
-<span class=tag>{p.plataforma} · {p.formato}</span><span class=tag>{p.agendado_para[:16].replace('T', ' ')}</span></div>
-<h4 style="margin:8px 0">#{p.id} {e(p.titulo)}</h4>{preview}
-<div class=aviso>{e(p.revisao)}</div><div class=erro>{e(p.erro)}</div>{link}{acoes}</div>"""
+def render(request: Request, nome: str, menu: str, titulo: str, **ctx) -> HTMLResponse:
+    return tpl.TemplateResponse(request, nome, {
+        "s": settings(), "menu": menu, "titulo": titulo, "tarefas": list(_tarefas),
+        "msg": request.query_params.get("msg"), **ctx})
 
 
+def voltar(url: str, msg: str = "") -> RedirectResponse:
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(f"{url}{sep}msg={msg}" if msg else url, status_code=303)
+
+
+def _linhas(txt: str) -> list[str]:
+    return [l.strip() for l in (txt or "").splitlines() if l.strip()]
+
+
+# ======================================================================
+# Início e fila
+# ======================================================================
 @app.get("/", response_class=HTMLResponse)
-def fila(status: str | None = None, _=Depends(autenticar)):
+def inicio(request: Request, _=Depends(autenticar)):
+    todos = db.listar(limite=1000)
+    hoje = datetime.now(settings().fuso).date().isoformat()
+    n = {
+        "aguardando": sum(p.status == db.AGUARDANDO for p in todos),
+        "aprovado": sum(p.status == db.APROVADO for p in todos),
+        "publicado": sum(p.status == db.PUBLICADO for p in todos),
+        "publicado_hoje": sum(p.status == db.PUBLICADO and p.publicado_em.startswith(hoje) for p in todos),
+    }
+    proximos = sorted((p for p in todos if p.status in (db.AGUARDANDO, db.APROVADO)), key=lambda p: p.agendado_para)[:8]
+    return render(request, "inicio.html", "inicio", "Início", n=n, proximos=proximos, hoje=hoje,
+                  amanha=amanha().isoformat(), execucoes=agendador.proximas_execucoes())
+
+
+@app.get("/fila", response_class=HTMLResponse)
+def fila(request: Request, status: str | None = None, _=Depends(autenticar)):
     posts = db.listar(status)
     if status is None:
-        posts = [p for p in posts if p.status != db.PUBLICADO]
-    botoes = f"""<form method=post action="/gerar" style="display:inline">
-<button class=neutro name=dia value="{date.today().isoformat()}">Gerar conteúdo de hoje</button>
-<button class=neutro name=dia value="{amanha().isoformat()}">Gerar conteúdo de amanhã</button></form>
-<form method=post action="/aprovar-todos" style="display:inline"><button class=ok>Aprovar todos pendentes</button></form>"""
-    return pagina("Fila", f"<h2>Posts</h2>{botoes}<p></p><div class=grid>{''.join(_card(p) for p in posts) or 'Nada por aqui.'}</div>")
+        posts = sorted((p for p in posts if p.status != db.PUBLICADO), key=lambda p: p.agendado_para)
+    titulos = {None: "📋 Fila de posts", "publicado": "✅ Publicados"}
+    return render(request, "fila.html", "publicados" if status == "publicado" else "fila",
+                  titulos.get(status, "📋 Fila de posts"), posts=posts, status=status)
 
 
-@app.post("/post/{pid}")
-def acao_post(pid: int, acao: str = Form(...), legenda: str = Form(""), _=Depends(autenticar)):
-    p = db.buscar(pid)
-    if not p:
-        raise HTTPException(404)
-    p.legenda = legenda
+@app.post("/post/{pid}/rapido")
+def acao_rapida(pid: int, acao: str = Form(...), _=Depends(autenticar)):
+    p = db.buscar(pid) or _404()
     if acao == "rejeitar":
         p.status = db.REJEITADO
         db.salvar(p)
-    else:
+    elif acao in ("aprovar", "agora"):
         p.status, p.tentativas, p.erro = db.APROVADO, 0, ""
         db.salvar(p)
         if acao == "agora":
-            publicador.publicar_post(p)
-    return RedirectResponse("/", status_code=303)
+            p = publicador.publicar_post(p)
+            return voltar("/fila", "Publicado! ✅" if p.status == db.PUBLICADO else "Erro ao publicar: veja o card")
+    return voltar("/fila", "Feito ✅")
+
+
+@app.get("/post/{pid}", response_class=HTMLResponse)
+def editar_post(request: Request, pid: int, _=Depends(autenticar)):
+    p = db.buscar(pid) or _404()
+    slides = [Slide(**s) for s in p.conteudo.get("slides", [])]
+    nome = pilares().get(p.pilar, {}).get("nome", p.pilar)
+    return render(request, "post.html", "fila", f"Post #{p.id}", p=p, slides=slides, nome_pilar=nome)
+
+
+@app.post("/post/{pid}")
+async def salvar_post(request: Request, pid: int, _=Depends(autenticar)):
+    p = db.buscar(pid) or _404()
+    form = await request.form()
+    acao = form.get("acao")
+    if acao == "refazer_ia":
+        em_segundo_plano(f"IA refazendo o post #{pid}", refazer_com_ia, p, form.get("instrucao", ""))
+        return voltar(f"/post/{pid}", "A IA está criando uma nova versão. Atualize a página em ~1 minuto.")
+    titulos, textos = form.getlist("slide_titulo"), form.getlist("slide_texto")
+    slides = [{"titulo": t.strip(), "texto": x.strip()} for t, x in zip(titulos, textos) if t.strip()]
+    if not slides:
+        return voltar(f"/post/{pid}", "Precisa ter pelo menos um texto.")
+    p.conteudo["slides"] = slides
+    p.conteudo["hashtags"] = str(form.get("hashtags", "")).split()
+    p.legenda = str(form.get("legenda", ""))
+    quando = str(form.get("quando", ""))
+    if quando:
+        p.agendado_para = datetime.fromisoformat(quando).replace(tzinfo=settings().fuso).isoformat()
+    if p.pilar != "repost_autorizado":
+        c = conteudo_do_post(p)
+        c.titulo = slides[0]["titulo"]
+        p = renderizar(p, c)
+    if acao == "salvar_aprovar":
+        p.status, p.tentativas, p.erro = db.APROVADO, 0, ""
+    db.salvar(p)
+    return voltar(f"/post/{pid}", "Salvo e arte refeita ✅")
 
 
 @app.post("/aprovar-todos")
@@ -139,28 +177,226 @@ def aprovar_todos(_=Depends(autenticar)):
         if not p.revisao.startswith("REPROVADO") and p.pilar != "repost_autorizado":
             p.status = db.APROVADO
             db.salvar(p)
-    return RedirectResponse("/", status_code=303)
+    return voltar("/fila", "Pendentes aprovados ✅")
 
 
 @app.post("/gerar")
 def gerar(dia: str = Form(...), _=Depends(autenticar)):
-    threading.Thread(target=gerar_dia, args=(date.fromisoformat(dia),), daemon=True).start()
-    return pagina("Gerando", "<p>Os agentes estão produzindo o conteúdo (leva alguns minutos). "
-                             "<a href='/'>Voltar para a fila</a> e atualize a página.</p>")
+    d = date.fromisoformat(dia)
+    em_segundo_plano(f"Agentes produzindo o conteúdo de {d.strftime('%d/%m')}", gerar_dia, d)
+    return voltar("/", "Os agentes começaram a trabalhar.")
 
 
+# ======================================================================
+# Tendências
+# ======================================================================
 @app.get("/tendencias", response_class=HTMLResponse)
-def tendencias(_=Depends(autenticar)):
-    e = html.escape
-    linhas = "".join(
-        f"<div class=card><span class=tag>{e(t['plataforma'])}</span>{'<span class=tag>usada</span>' if t['usada'] else ''}"
-        f"<h4><a href='{e(t['url'])}' target=_blank>{e(t['titulo'])}</a></h4><p><b>Por que viralizou:</b> {e(t['por_que_viralizou'])}</p>"
-        f"<p><b>Ideia E10:</b> {e(t['ideia_e10'])}</p></div>" for t in db.listar_tendencias())
-    return pagina("Tendências", f"""<h2>Tendências de telecom</h2><form method=post action="/tendencias">
-<button class=neutro>Caçar tendências agora</button></form><p></p><div class=grid>{linhas or 'Nenhuma ainda.'}</div>""")
+def tendencias(request: Request, _=Depends(autenticar)):
+    return render(request, "tendencias.html", "tendencias", "Tendências", itens=db.listar_tendencias(), agenda=agenda())
 
 
 @app.post("/tendencias")
 def cacar_agora(_=Depends(autenticar)):
-    threading.Thread(target=cacador.cacar, daemon=True).start()
-    return pagina("Caçando", "<p>Pesquisando na web... <a href='/tendencias'>voltar</a> em 1-2 minutos.</p>")
+    if not settings().tem_claude:
+        return voltar("/tendencias", "O Caçador precisa da chave do Claude (Configurações).")
+    em_segundo_plano("Caçador pesquisando tendências na web", cacador.cacar)
+    return voltar("/tendencias", "Pesquisando…")
+
+
+# ======================================================================
+# Marca e visual
+# ======================================================================
+@app.get("/marca", response_class=HTMLResponse)
+def pagina_marca(request: Request, _=Depends(autenticar)):
+    m = marca()
+    v = m.get("visual", {})
+    tem_logo = config.caminho(v.get("logo", "assets/logo.png")).exists()
+    return render(request, "marca.html", "marca", "Marca", m=m, v=v, tem_logo=tem_logo)
+
+
+@app.post("/marca")
+async def salvar_marca(request: Request, _=Depends(autenticar)):
+    f = await request.form()
+    m = dict(marca())
+    for campo in ("nome", "instagram", "site", "whatsapp", "descricao", "chamada_padrao", "tom_de_voz"):
+        m[campo] = str(f.get(campo, "")).strip()
+    for campo in ("publico_alvo", "servicos", "vantagens", "provas_sociais", "proibido"):
+        m[campo] = _linhas(str(f.get(campo, "")))
+    m["hashtags_base"] = [h if h.startswith("#") else f"#{h}" for h in str(f.get("hashtags_base", "")).split()]
+    v = dict(m.get("visual", {}))
+    for c in ("cor_primaria", "cor_secundaria", "cor_destaque", "cor_texto"):
+        if re.fullmatch(r"#[0-9a-fA-F]{6}", str(f.get(c, ""))):
+            v[c] = f.get(c)
+    m["visual"] = v
+    config.salvar_marca(m)
+    return voltar("/marca", "Marca salva ✅ Os próximos posts já usam as novas informações.")
+
+
+@app.post("/marca/logo")
+async def enviar_logo(arquivo: UploadFile = File(...), _=Depends(autenticar)):
+    try:
+        img = Image.open(arquivo.file).convert("RGBA")
+    except Exception:
+        return voltar("/marca", "Arquivo de imagem inválido.")
+    DIR_ASSETS_USUARIO.mkdir(parents=True, exist_ok=True)
+    img.save(DIR_ASSETS_USUARIO / "logo.png")
+    m = dict(marca())
+    m["visual"] = {**m.get("visual", {}), "logo": "assets/logo.png"}
+    config.salvar_marca(m)
+    return voltar("/marca", "Logo atualizado ✅")
+
+
+@app.post("/marca/logo/remover")
+def remover_logo(_=Depends(autenticar)):
+    (DIR_ASSETS_USUARIO / "logo.png").unlink(missing_ok=True)
+    return voltar("/marca", "Logo removido.")
+
+
+@app.get("/previa")
+def previa(formato: str = "feed", titulo: str = "Quem pergunta mais, vende mais.",
+           cor_primaria: str = "", cor_secundaria: str = "", cor_destaque: str = "", cor_texto: str = "",
+           _=Depends(autenticar)):
+    cores = {k: v for k, v in dict(cor_primaria=cor_primaria, cor_secundaria=cor_secundaria,
+                                    cor_destaque=cor_destaque, cor_texto=cor_texto).items()
+             if re.fullmatch(r"#[0-9a-fA-F]{6}", v)}
+    formato = formato if formato in ("feed", "story", "carrossel") else "feed"
+    jpg = designer.previa(formato, titulo[:120], "Descubra a necessidade do cliente antes de falar de plano.", cores)
+    return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+# ======================================================================
+# Agenda e tipos de conteúdo
+# ======================================================================
+@app.get("/agenda", response_class=HTMLResponse)
+def pagina_agenda(request: Request, _=Depends(autenticar)):
+    ag = {k: v for k, v in agenda().items() if k != "pilares"}
+    return render(request, "agenda.html", "agenda", "Agenda", agenda_json=json.dumps(ag, ensure_ascii=False),
+                  pilares_json=json.dumps(pilares(), ensure_ascii=False))
+
+
+def _hora_ok(h: str) -> bool:
+    return bool(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", h or ""))
+
+
+@app.post("/agenda")
+def salvar_agenda(dados: str = Form(...), _=Depends(autenticar)):
+    novo = json.loads(dados)
+    ag = dict(agenda())
+    for k in ("hora_tendencias", "hora_geracao", "horario_repost"):
+        if _hora_ok(novo.get(k)):
+            ag[k] = novo[k]
+    validos = set(pilares())
+    ig = novo.get("instagram", {})
+    ag["instagram"] = {
+        "feed": [{"horario": s["horario"], "pilares_rotativos": [x for x in s.get("pilares_rotativos", []) if x in validos]}
+                 for s in ig.get("feed", []) if _hora_ok(s.get("horario")) and s.get("pilares_rotativos")],
+        "reels": [{"horario": s["horario"], "pilares_rotativos": [x for x in s.get("pilares_rotativos", []) if x in validos]}
+                  for s in ig.get("reels", []) if _hora_ok(s.get("horario")) and s.get("pilares_rotativos")],
+        "stories": [{"horario": s["horario"], "pilar": s["pilar"]}
+                    for s in ig.get("stories", []) if _hora_ok(s.get("horario")) and s.get("pilar") in validos],
+    }
+    for sec in ag["instagram"].values():
+        sec.sort(key=lambda s: s["horario"])
+    config.salvar_agenda(ag)
+    agendador.reprogramar()
+    return voltar("/agenda", "Agenda salva ✅")
+
+
+def _chave(nome: str) -> str:
+    s = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "_", s).strip("_") or "tipo"
+
+
+def _pilares_em_uso() -> set[str]:
+    ig = agenda().get("instagram", {})
+    usados = {s.get("pilar") for s in ig.get("stories", [])}
+    for sec in ("feed", "reels"):
+        for s in ig.get(sec, []):
+            usados.update(s.get("pilares_rotativos", []))
+    return {u for u in usados if u}
+
+
+@app.get("/tipos", response_class=HTMLResponse)
+def pagina_tipos(request: Request, _=Depends(autenticar)):
+    return render(request, "tipos.html", "tipos", "Tipos de conteúdo",
+                  pilares_json=json.dumps(pilares(), ensure_ascii=False),
+                  usados_json=json.dumps(sorted(_pilares_em_uso())))
+
+
+@app.post("/tipos")
+def salvar_tipos(dados: str = Form(...), _=Depends(autenticar)):
+    novos: dict[str, dict] = {}
+    for p in json.loads(dados):
+        nome = str(p.get("nome", "")).strip()
+        if not nome:
+            continue
+        chave = p.get("chave") or _chave(nome)
+        while chave in novos:
+            chave += "_2"
+        novos[chave] = {"nome": nome, "carrossel": bool(p.get("carrossel")), "descricao": str(p.get("descricao", "")).strip()}
+    for usado in _pilares_em_uso():  # não deixa apagar tipo que está na agenda
+        novos.setdefault(usado, pilares().get(usado, {"nome": usado, "descricao": "", "carrossel": False}))
+    ag = dict(agenda())
+    ag["pilares"] = novos
+    config.salvar_agenda(ag)
+    return voltar("/tipos", "Tipos de conteúdo salvos ✅ Use-os na Agenda.")
+
+
+# ======================================================================
+# Configurações
+# ======================================================================
+def _musicas() -> list[str]:
+    return sorted(p.name for pasta in config.pastas_musicas() for p in pasta.glob("*.mp3"))
+
+
+@app.get("/ajustes", response_class=HTMLResponse)
+def pagina_ajustes(request: Request, teste: str = "", _=Depends(autenticar)):
+    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), teste=teste)
+
+
+@app.post("/ajustes")
+async def salvar_ajustes(request: Request, _=Depends(autenticar)):
+    f = await request.form()
+    novos = {k: str(f.get(k, "")).strip() for k in
+             ("anthropic_api_key", "anthropic_model", "ig_user_id", "ig_token", "ig_api_base", "url_publica", "fuso_horario")}
+    novos["modo_teste"] = "modo_teste" in f
+    novos["aprovacao_manual"] = "aprovacao_manual" in f
+    config.salvar_ajustes(novos)
+    return voltar("/ajustes", "Configurações salvas ✅")
+
+
+@app.post("/ajustes/testar", response_class=HTMLResponse)
+def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
+    try:
+        if qual == "claude":
+            from .llm import cliente
+            r = cliente().messages.create(model=settings().anthropic_model, max_tokens=200,
+                                          messages=[{"role": "user", "content": "Responda só: Conectado à E10!"}])
+            resultado = "✅ Claude respondeu: " + "".join(b.text for b in r.content if b.type == "text")
+        else:
+            from .platforms.instagram import Instagram
+            ig = Instagram()
+            conta = ig._req("GET", ig.user, fields="username,followers_count,media_count")
+            resultado = f"✅ Instagram conectado: @{conta.get('username')} · {conta.get('followers_count')} seguidores"
+    except Exception as e:  # noqa: BLE001
+        resultado = f"❌ Falhou: {e}"
+    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), teste=resultado)
+
+
+@app.post("/ajustes/musica")
+async def enviar_musica(arquivo: UploadFile = File(...), _=Depends(autenticar)):
+    nome = _chave(Path(arquivo.filename or "musica").stem) + ".mp3"
+    destino = DIR_ASSETS_USUARIO / "musicas" / nome
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_bytes(await arquivo.read())
+    return voltar("/ajustes", "Música enviada ✅")
+
+
+@app.post("/ajustes/musica/apagar")
+def apagar_musica(nome: str = Form(...), _=Depends(autenticar)):
+    (DIR_ASSETS_USUARIO / "musicas" / Path(nome).name).unlink(missing_ok=True)
+    return voltar("/ajustes", "Música apagada.")
+
+
+def _404():
+    raise HTTPException(404, "Não encontrado")

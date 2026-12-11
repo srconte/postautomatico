@@ -7,8 +7,8 @@ services:
       - ./data:/app/data          # banco + imagens/vídeos gerados
       - ./config:/app/config      # marca.yaml e agenda.yaml (edite sem rebuild)
       - ./assets:/app/assets      # logo, fontes, músicas
-    expose:
-      - "8000"
+    ports:
+      - "127.0.0.1:8000:8000"     # no seu PC: abra http://localhost:8000
 
   # HTTPS automático (Let's Encrypt). Aponte o DNS do DOMINIO para a VPS.
   caddy:

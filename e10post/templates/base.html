@@ -1,0 +1,25 @@
+<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ titulo }} · E10 Post Automático</title>
+<link rel="stylesheet" href="/static/painel.css"></head>
+<body>
+<nav>
+  <div class="logo">E10 Post<small>Automático · Instagram</small></div>
+  <a href="/" class="{{ 'ativo' if menu=='inicio' }}">🏠 Início</a>
+  <a href="/fila" class="{{ 'ativo' if menu=='fila' }}">📋 Fila de posts</a>
+  <a href="/fila?status=publicado" class="{{ 'ativo' if menu=='publicados' }}">✅ Publicados</a>
+  <a href="/tendencias" class="{{ 'ativo' if menu=='tendencias' }}">🔥 Tendências</a>
+  <div class="sep">Personalizar</div>
+  <a href="/marca" class="{{ 'ativo' if menu=='marca' }}">🎨 Marca e visual</a>
+  <a href="/agenda" class="{{ 'ativo' if menu=='agenda' }}">🗓️ Agenda e horários</a>
+  <a href="/tipos" class="{{ 'ativo' if menu=='tipos' }}">🧩 Tipos de conteúdo</a>
+  <a href="/ajustes" class="{{ 'ativo' if menu=='ajustes' }}">⚙️ Configurações</a>
+</nav>
+<main>
+  {% if s.modo_teste %}<div class="faixa teste">🧪 <b>Modo teste ligado:</b> tudo é gerado, mas nada é publicado de verdade. Desligue em <a href="/ajustes">Configurações</a>.</div>{% endif %}
+  {% if not s.tem_claude %}<div class="faixa info">🤖 Claude não conectado: os textos são exemplos fixos. Coloque a chave em <a href="/ajustes">Configurações</a>.</div>{% endif %}
+  {% for t in tarefas %}<div class="faixa info">⏳ {{ t }}… (atualize a página em alguns minutos)</div>{% endfor %}
+  {% if msg %}<div class="faixa ok">{{ msg }}</div>{% endif %}
+  {% block corpo %}{% endblock %}
+</main>
+</body></html>

@@ -1,0 +1,22 @@
+{% macro card(p) %}
+<div class="card">
+  <div><span class="tag st-{{ p.status }}">{{ p.status|replace('_',' ') }}</span><span class="tag">{{ p.formato }}</span><span class="tag">{{ p.agendado_para[8:10] }}/{{ p.agendado_para[5:7] }} {{ p.agendado_para[11:16] }}</span></div>
+  <h3 style="margin:6px 0 10px">{{ p.titulo }}</h3>
+  {% set video = videos_de(p) %}{% set imgs = imagens_de(p) %}
+  {% if video %}<video src="/midia/{{ video[0] }}" controls preload="metadata"></video>
+  {% elif imgs %}<a href="/post/{{ p.id }}"><img class="prev" src="/midia/{{ imgs[0] }}"></a>
+    {% if imgs|length > 1 %}<div class="thumbs">{% for i in imgs[1:] %}<img src="/midia/{{ i }}">{% endfor %}</div>{% endif %}
+  {% endif %}
+  {% if p.revisao %}<div class="aviso">{{ p.revisao }}</div>{% endif %}
+  {% if p.erro %}<div class="erro">{{ p.erro }}</div>{% endif %}
+  {% if p.link %}<p><a href="{{ p.link }}" target="_blank">Ver no Instagram ↗</a></p>{% endif %}
+  <form method="post" action="/post/{{ p.id }}/rapido" style="margin-top:10px">
+    <a class="btn cinza" href="/post/{{ p.id }}">✏️ Editar</a>
+    {% if p.status != 'publicado' %}
+    {% if p.status != 'aprovado' %}<button class="btn verde" name="acao" value="aprovar">Aprovar</button>{% endif %}
+    <button class="btn azul" name="acao" value="agora" onclick="return confirm('Publicar agora?')">Publicar agora</button>
+    {% if p.status != 'rejeitado' %}<button class="btn verm" name="acao" value="rejeitar">Rejeitar</button>{% endif %}
+    {% endif %}
+  </form>
+</div>
+{% endmacro %}

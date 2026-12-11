@@ -5,7 +5,7 @@ import random
 import subprocess
 from pathlib import Path
 
-from ..config import RAIZ
+from ..config import pastas_musicas
 
 FPS = 30
 DUR_CENA = 3.5      # segundos por cena
@@ -16,7 +16,7 @@ def montar_video(imagens: list[Path], destino: Path, musica: Path | None = None)
     if not imagens:
         raise ValueError("Nenhuma imagem para o vídeo")
     if musica is None:
-        musicas = list((RAIZ / "assets" / "musicas").glob("*.mp3"))
+        musicas = [m for pasta in pastas_musicas() for m in pasta.glob("*.mp3")]
         musica = random.choice(musicas) if musicas else None
 
     n = len(imagens)

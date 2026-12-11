@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>🎨 Marca e visual</h1>
+<p class="sub">Tudo o que os agentes sabem sobre a E10 vem daqui. Eles <b>nunca</b> afirmam algo sobre a empresa que não esteja nesta página.</p>
+<div class="duas">
+<form method="post" class="card" id="form-marca">
+  <h3>Sobre a empresa</h3>
+  <label>Nome</label><input type="text" name="nome" value="{{ m.nome }}">
+  <div class="duas" style="gap:12px">
+    <div><label>@ do Instagram</label><input type="text" name="instagram" value="{{ m.instagram }}"></div>
+    <div><label>WhatsApp <small>(só números)</small></label><input type="text" name="whatsapp" value="{{ m.whatsapp }}"></div>
+  </div>
+  <label>Site</label><input type="text" name="site" value="{{ m.site }}">
+  <label>Quem é a E10 <small>(1 ou 2 frases)</small></label><textarea name="descricao">{{ m.descricao }}</textarea>
+  <label>Público-alvo <small>(um por linha)</small></label><textarea name="publico_alvo">{{ (m.publico_alvo or [])|join('\n') }}</textarea>
+  <label>Serviços / produtos <small>(um por linha)</small></label><textarea name="servicos">{{ (m.servicos or [])|join('\n') }}</textarea>
+  <label>Vantagens / diferenciais <small>(um por linha)</small></label><textarea name="vantagens">{{ (m.vantagens or [])|join('\n') }}</textarea>
+  <label>Provas sociais reais <small>(números, depoimentos — um por linha; deixe vazio se não tiver)</small></label><textarea name="provas_sociais">{{ (m.provas_sociais or [])|join('\n') }}</textarea>
+  <label>Chamada para ação padrão</label><input type="text" name="chamada_padrao" value="{{ m.chamada_padrao }}">
+  <label>Tom de voz</label><textarea name="tom_de_voz">{{ m.tom_de_voz }}</textarea>
+  <label>Proibido <small>(o Revisor barra — um por linha)</small></label><textarea name="proibido">{{ (m.proibido or [])|join('\n') }}</textarea>
+  <label>Hashtags fixas <small>(separadas por espaço)</small></label><input type="text" name="hashtags_base" value="{{ (m.hashtags_base or [])|join(' ') }}">
+  <h3 style="margin-top:24px">Cores</h3>
+  <div class="cores">
+    <div><input type="color" name="cor_primaria" value="{{ v.cor_primaria }}"><br>Principal</div>
+    <div><input type="color" name="cor_secundaria" value="{{ v.cor_secundaria }}"><br>Secundária</div>
+    <div><input type="color" name="cor_destaque" value="{{ v.cor_destaque }}"><br>Destaque</div>
+    <div><input type="color" name="cor_texto" value="{{ v.cor_texto }}"><br>Texto</div>
+  </div>
+  <div class="sticky"><button class="btn azul">💾 Salvar marca</button></div>
+</form>
+<div>
+  <div class="card" style="position:sticky;top:16px">
+    <h3>Prévia da arte</h3>
+    <div class="linha" style="margin-bottom:10px">
+      <select id="prev-formato" style="width:auto"><option value="feed">Feed</option><option value="story">Story</option><option value="carrossel">Carrossel</option></select>
+      <input type="text" id="prev-titulo" value="Quem pergunta mais, vende mais." style="flex:1">
+    </div>
+    <img id="previa" class="prev" style="width:100%;border-radius:8px" src="/previa?formato=feed">
+    <p class="mini">A prévia muda na hora quando você troca as cores. Clique em Salvar para valer.</p>
+    <h3 style="margin-top:20px">Logo</h3>
+    <form method="post" action="/marca/logo" enctype="multipart/form-data" class="linha">
+      <input type="file" name="arquivo" accept="image/png,image/jpeg,image/webp" required>
+      <button class="btn cinza">Enviar logo</button>
+    </form>
+    <p class="mini">Use PNG com fundo transparente. {{ 'Logo atual carregado ✅' if tem_logo else 'Sem logo: o nome da empresa aparece escrito.' }}</p>
+    {% if tem_logo %}<form method="post" action="/marca/logo/remover"><button class="btn cinza">Remover logo</button></form>{% endif %}
+  </div>
+</div>
+</div>
+<script>
+const f = document.getElementById('form-marca'), img = document.getElementById('previa');
+let t;
+function atualizar(){
+  clearTimeout(t);
+  t = setTimeout(()=>{
+    const q = new URLSearchParams({formato: document.getElementById('prev-formato').value,
+      titulo: document.getElementById('prev-titulo').value, ts: Date.now()});
+    for (const c of ['cor_primaria','cor_secundaria','cor_destaque','cor_texto']) q.set(c, f.elements[c].value);
+    img.src = '/previa?' + q;
+  }, 250);
+}
+f.querySelectorAll('input[type=color]').forEach(e=>e.addEventListener('input', atualizar));
+document.getElementById('prev-formato').addEventListener('change', atualizar);
+document.getElementById('prev-titulo').addEventListener('input', atualizar);
+</script>
+{% endblock %}

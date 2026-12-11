@@ -27,17 +27,37 @@ def _seguro(nome, fn, *a):
         log.exception("Erro na tarefa %s", nome)
 
 
-def iniciar() -> BackgroundScheduler:
-    s = settings()
-    ag = agenda()
-    sched = BackgroundScheduler(timezone=s.fuso)
+_sched: BackgroundScheduler | None = None
 
+
+def _programar_horarios(sched: BackgroundScheduler) -> None:
+    ag = agenda()
     h, m = _hm(ag.get("hora_tendencias", "19:00"))
-    sched.add_job(lambda: _seguro("tendencias", cacador.cacar), CronTrigger(hour=h, minute=m), id="tendencias")
+    sched.add_job(lambda: _seguro("tendencias", cacador.cacar), CronTrigger(hour=h, minute=m, timezone=settings().fuso),
+                  id="tendencias", replace_existing=True)
 
     h, m = _hm(ag.get("hora_geracao", "20:00"))
-    sched.add_job(lambda: _seguro("gerar", gerar_dia, amanha()), CronTrigger(hour=h, minute=m), id="gerar")
+    sched.add_job(lambda: _seguro("gerar", gerar_dia, amanha()), CronTrigger(hour=h, minute=m, timezone=settings().fuso),
+                  id="gerar", replace_existing=True)
 
+
+def reprogramar() -> None:
+    """Chamado pelo painel quando você muda os horários."""
+    if _sched:
+        _programar_horarios(_sched)
+
+
+def proximas_execucoes() -> dict[str, str]:
+    if not _sched:
+        return {}
+    return {j.id: j.next_run_time.strftime("%d/%m %H:%M") for j in _sched.get_jobs() if j.next_run_time}
+
+
+def iniciar() -> BackgroundScheduler:
+    global _sched
+    s = settings()
+    sched = BackgroundScheduler(timezone=s.fuso)
+    _programar_horarios(sched)
     sched.add_job(lambda: _seguro("publicar", publicador.publicar_pendentes), "interval", minutes=1, id="publicar")
 
     # Ao iniciar: se ainda não existe nada para hoje, gera agora (recupera dias perdidos)
@@ -46,5 +66,6 @@ def iniciar() -> BackgroundScheduler:
         sched.add_job(lambda: _seguro("gerar_hoje", gerar_dia, None), id="gerar_hoje")
 
     sched.start()
+    _sched = sched
     log.info("Agendador iniciado: %s", [j.id for j in sched.get_jobs()])
     return sched

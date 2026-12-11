@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from ..config import marca, settings
 from ..llm import gerar_estruturado
-from .base import PILARES, contexto_marca
+from .base import contexto_marca, descricao_pilar
 from .estrategista import Pauta
 
 
@@ -51,7 +51,7 @@ def escrever(p: Pauta) -> Conteudo:
         "- Hashtags: 8 a 15, misturando as da marca com específicas do assunto.\n\n" + contexto_marca()
     )
     pedido = (
-        f"Formato: {p.formato}\nPilar: {p.pilar} - {PILARES.get(p.pilar, '')}\n"
+        f"Formato: {p.formato}\nTipo de conteúdo: {descricao_pilar(p.pilar)}\n"
         f"Tema: {p.tema or '(escolha você)'}\nÂngulo/gancho: {p.angulo or '(escolha você)'}\n"
         + (f"Referência viral (use só como inspiração, recrie com o olhar da E10): {p.referencia}\n" if p.referencia else "")
         + f"Regras do formato: {REGRAS_FORMATO[p.formato]}\n"

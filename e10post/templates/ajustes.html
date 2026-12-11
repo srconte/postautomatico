@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>⚙️ Configurações</h1><p class="sub">Chaves, contas e modo de funcionamento. Vale na hora, sem reiniciar.</p>
+<div class="duas">
+<form method="post" class="card">
+  <h3>Funcionamento</h3>
+  <label class="switch"><input type="checkbox" name="modo_teste" {{ 'checked' if s.modo_teste }}> Modo teste (gera tudo, mas não publica)</label>
+  <label class="switch"><input type="checkbox" name="aprovacao_manual" {{ 'checked' if s.aprovacao_manual }}> Aprovação manual (eu aprovo antes de ir ao ar)</label>
+  <h3 style="margin-top:22px">🤖 Claude (IA dos agentes)</h3>
+  <label>Chave da API <small>{{ '✅ configurada — deixe vazio para manter' if s.anthropic_api_key else 'crie em platform.claude.com' }}</small></label>
+  <input type="password" name="anthropic_api_key" autocomplete="off" placeholder="sk-ant-...">
+  <label>Modelo</label>
+  <select name="anthropic_model">{% for mo in ['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5'] %}<option {{ 'selected' if s.anthropic_model==mo }}>{{ mo }}</option>{% endfor %}</select>
+  <p class="mini">Opus = melhor qualidade · Sonnet = equilíbrio · Haiku = mais barato</p>
+  <h3 style="margin-top:22px">📸 Instagram</h3>
+  <label>ID da conta do Instagram (IG_USER_ID)</label><input type="text" name="ig_user_id" value="{{ s.ig_user_id }}">
+  <label>Token de acesso <small>{{ '✅ configurado — deixe vazio para manter' if s.ig_token else '' }}</small></label>
+  <input type="password" name="ig_token" autocomplete="off">
+  <label>Endereço da API <small>(normalmente não precisa mudar)</small></label><input type="text" name="ig_api_base" value="{{ s.ig_api_base }}">
+  <h3 style="margin-top:22px">🌐 Servidor</h3>
+  <label>Endereço público do painel <small>(HTTPS — o Instagram baixa as imagens daqui)</small></label><input type="text" name="url_publica" value="{{ s.url_publica }}">
+  <label>Fuso horário</label><input type="text" name="fuso_horario" value="{{ s.fuso_horario }}">
+  <div class="sticky"><button class="btn azul">💾 Salvar configurações</button></div>
+</form>
+<div>
+  <div class="card"><h3>🧪 Testar conexões</h3>
+    <form method="post" action="/ajustes/testar" class="linha">
+      <button class="btn cinza" name="qual" value="claude">Testar Claude</button>
+      <button class="btn cinza" name="qual" value="instagram">Testar Instagram</button>
+    </form>
+    {% if teste %}<pre style="white-space:pre-wrap;font-size:13px;background:#f6f8fb;padding:10px;border-radius:8px">{{ teste }}</pre>{% endif %}
+  </div>
+  <div class="card" style="margin-top:16px"><h3>🎵 Músicas de fundo dos Reels</h3>
+    <p class="mini">Use só músicas livres de direitos (Biblioteca de Áudio do YouTube, Pixabay Music). Uma é sorteada para cada Reel.</p>
+    <form method="post" action="/ajustes/musica" enctype="multipart/form-data" class="linha">
+      <input type="file" name="arquivo" accept="audio/mpeg" required><button class="btn cinza">Enviar MP3</button>
+    </form>
+    <table style="margin-top:10px">{% for mu in musicas %}<tr><td>{{ mu }}</td><td style="text-align:right">
+      <form method="post" action="/ajustes/musica/apagar"><button class="btn verm" name="nome" value="{{ mu }}">apagar</button></form></td></tr>
+    {% else %}<tr><td class="mini">Nenhuma música (os reels saem sem som).</td></tr>{% endfor %}</table>
+  </div>
+</div>
+</div>
+{% endblock %}

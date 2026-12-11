@@ -11,6 +11,20 @@ hora_tendencias: "19:00"
 # Repost de vídeo AUTORIZADO (pasta data/repost_autorizado) vai ao ar neste horário
 horario_repost: "21:00"
 
+# Tipos de conteúdo ("pilares"). Crie/edite à vontade pelo painel.
+# carrossel: true -> quando cair no horário de feed, vira carrossel
+pilares:
+  vantagens_e10: {nome: "Vantagens da E10", carrossel: false, descricao: "Post institucional mostrando UMA vantagem/diferencial da E10 (use só o que está na ficha da marca)."}
+  vantagens_e10_video: {nome: "Vantagens da E10 (vídeo)", carrossel: false, descricao: "Vídeo curto apresentando 3 vantagens da E10 de forma dinâmica."}
+  o_que_a_e10_faz: {nome: "O que a E10 faz", carrossel: false, descricao: "Explica um serviço da E10 e para quem ele é (use só o que está na ficha)."}
+  dica_vendas_carrossel: {nome: "Dica de vendas (carrossel)", carrossel: true, descricao: "Carrossel educativo com uma técnica de vendas para telecom/provedores, passo a passo."}
+  dica_vendas_video: {nome: "Dica de vendas (vídeo)", carrossel: false, descricao: "Vídeo curto com uma dica prática de vendas para vendedores de internet/telecom."}
+  dica_rapida: {nome: "Dica rápida", carrossel: false, descricao: "Uma dica rápida e prática (vendas, atendimento ou retenção) que cabe em um story."}
+  frase_vendas: {nome: "Frase de vendas", carrossel: false, descricao: "Frase motivacional/de impacto sobre vendas, curta e marcante, autoral."}
+  telecom_curiosidade: {nome: "Curiosidade telecom", carrossel: false, descricao: "Curiosidade ou novidade do mundo telecom (fibra, 5G, Wi-Fi, mercado ISP) ligada a vendas."}
+  tendencia_telecom: {nome: "Tendência viral de telecom", carrossel: false, descricao: "Conteúdo inspirado num assunto/vídeo viral de telecom, recriado com o olhar da E10 (nunca copiar)."}
+  chamada_acao: {nome: "Chamada para ação", carrossel: false, descricao: "Story de chamada para ação: conversar com a E10 / conhecer os treinamentos."}
+
 instagram:
   # Posts de feed: o "pilar" roda em sequência a cada dia
   feed:

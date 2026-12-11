@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>🗓️ Agenda e horários</h1>
+<p class="sub">Defina quantos posts por dia, em que horário e que tipo de conteúdo. Nos horários com vários tipos marcados, o sistema <b>alterna</b> um por dia.</p>
+<form method="post" id="form-agenda">
+<input type="hidden" name="dados" id="dados">
+<div class="card"><h3>⏰ Rotina dos agentes</h3>
+  <div class="cards4" style="margin:0">
+    <div><label>Caçar tendências às</label><input type="time" id="hora_tendencias"></div>
+    <div><label>Produzir conteúdo do dia seguinte às</label><input type="time" id="hora_geracao"></div>
+    <div><label>Horário dos reposts autorizados</label><input type="time" id="horario_repost"></div>
+  </div>
+</div>
+<div class="card" style="margin-top:16px"><h3>🖼️ Posts no feed <small class="mini">(imagem ou carrossel)</small></h3><div id="feed"></div>
+  <button type="button" class="btn cinza" onclick="add('feed')">+ adicionar horário de feed</button></div>
+<div class="card" style="margin-top:16px"><h3>🎬 Reels</h3><div id="reels"></div>
+  <button type="button" class="btn cinza" onclick="add('reels')">+ adicionar horário de reel</button></div>
+<div class="card" style="margin-top:16px"><h3>📱 Stories</h3><div id="stories"></div>
+  <button type="button" class="btn cinza" onclick="add('stories')">+ adicionar story</button></div>
+<div class="card" style="margin-top:16px"><h3>🚧 Próximas fases</h3>
+  <div class="switch"><input type="checkbox" disabled> YouTube Shorts (reaproveita o Reel do dia) — em breve</div>
+  <div class="switch"><input type="checkbox" disabled> TikTok (reaproveita o Reel do dia) — em breve</div>
+</div>
+<div class="sticky"><button class="btn azul">💾 Salvar agenda</button> <span class="mini">Vale a partir da próxima geração de conteúdo.</span></div>
+</form>
+<script>
+const AG = {{ agenda_json|safe }};
+const PIL = {{ pilares_json|safe }};
+const ig = AG.instagram = AG.instagram || {};
+['feed','reels','stories'].forEach(k=> ig[k] = ig[k] || []);
+for (const k of ['hora_tendencias','hora_geracao','horario_repost']) document.getElementById(k).value = AG[k] || '';
+function render(sec){
+  const box = document.getElementById(sec); box.innerHTML='';
+  ig[sec].forEach((slot,i)=>{
+    const d = document.createElement('div'); d.className='linha'; d.style='border-bottom:1px solid #e1e6ef;padding:10px 0';
+    let h = `<input type="time" value="${slot.horario||''}" style="width:130px" onchange="ig['${sec}'][${i}].horario=this.value">`;
+    if (sec==='stories'){
+      h += `<select style="width:auto" onchange="ig.stories[${i}].pilar=this.value">` +
+        Object.entries(PIL).map(([k,p])=>`<option value="${k}" ${slot.pilar===k?'selected':''}>${p.nome||k}</option>`).join('') + '</select>';
+    } else {
+      const sel = slot.pilares_rotativos || [];
+      h += '<div class="chips" style="flex:1">' + Object.entries(PIL).map(([k,p])=>
+        `<label><input type="checkbox" ${sel.includes(k)?'checked':''} onchange="toggle('${sec}',${i},'${k}',this.checked)">${p.nome||k}${p.carrossel?' <span class=mini>(carrossel)</span>':''}</label>`).join('') + '</div>';
+    }
+    h += `<button type="button" class="btn verm" onclick="ig['${sec}'].splice(${i},1);render('${sec}')">remover</button>`;
+    d.innerHTML = h; box.appendChild(d);
+  });
+}
+function toggle(sec,i,k,on){
+  const l = ig[sec][i].pilares_rotativos = ig[sec][i].pilares_rotativos || [];
+  if (on && !l.includes(k)) l.push(k); if (!on) l.splice(l.indexOf(k),1);
+}
+function add(sec){
+  const first = Object.keys(PIL)[0];
+  ig[sec].push(sec==='stories' ? {horario:'12:00', pilar:first} : {horario:'12:00', pilares_rotativos:[first]});
+  render(sec);
+}
+['feed','reels','stories'].forEach(render);
+document.getElementById('form-agenda').addEventListener('submit', ()=>{
+  for (const k of ['hora_tendencias','hora_geracao','horario_repost']) AG[k] = document.getElementById(k).value;
+  document.getElementById('dados').value = JSON.stringify(AG);
+});
+</script>
+{% endblock %}

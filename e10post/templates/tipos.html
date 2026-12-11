@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>🧩 Tipos de conteúdo</h1>
+<p class="sub">Cada tipo é uma “pauta” que os agentes sabem produzir. A descrição é a instrução que o Redator recebe — escreva como se estivesse explicando para um redator humano.</p>
+<form method="post" id="form-tipos">
+<input type="hidden" name="dados" id="dados">
+<div id="lista"></div>
+<button type="button" class="btn cinza" onclick="novo()">+ novo tipo de conteúdo</button>
+<div class="sticky"><button class="btn azul">💾 Salvar tipos</button></div>
+</form>
+<script>
+let P = Object.entries({{ pilares_json|safe }}).map(([chave,p])=>({chave, ...p}));
+const USADOS = {{ usados_json|safe }};
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
+function render(){
+  const box = document.getElementById('lista'); box.innerHTML='';
+  P.forEach((p,i)=>{
+    const d = document.createElement('div'); d.className='card'; d.style.marginBottom='12px';
+    d.innerHTML = `<div class="linha"><input type="text" value="${esc(p.nome)}" placeholder="Nome (ex.: Depoimento de cliente)" style="flex:1;font-weight:700" oninput="P[${i}].nome=this.value">
+      <label class="switch" style="margin:0"><input type="checkbox" ${p.carrossel?'checked':''} onchange="P[${i}].carrossel=this.checked"> vira carrossel no feed</label>
+      ${USADOS.includes(p.chave) ? '<span class="mini">em uso na agenda</span>' : `<button type="button" class="btn verm" onclick="P.splice(${i},1);render()">remover</button>`}</div>
+      <label>Instrução para os agentes</label><textarea oninput="P[${i}].descricao=this.value">${esc(p.descricao)}</textarea>`;
+    box.appendChild(d);
+  });
+}
+function novo(){ P.push({chave:'', nome:'', descricao:'', carrossel:false}); render(); window.scrollTo(0,document.body.scrollHeight); }
+render();
+document.getElementById('form-tipos').addEventListener('submit', ()=>{ document.getElementById('dados').value = JSON.stringify(P); });
+</script>
+{% endblock %}

@@ -7,9 +7,9 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field
 
 from .. import db
-from ..config import agenda, settings
+from ..config import agenda, pilares, settings
 from ..llm import gerar_estruturado
-from .base import PILARES, contexto_marca
+from .base import contexto_marca, descricao_pilar
 
 log = logging.getLogger(__name__)
 
@@ -35,21 +35,21 @@ class PlanoDoDia(BaseModel):
 
 
 def _formato_feed(pilar: str) -> str:
-    return "carrossel" if "carrossel" in pilar else "feed"
+    return "carrossel" if pilares().get(pilar, {}).get("carrossel") else "feed"
 
 
 def montar_grade(dia: date) -> list[Pauta]:
     """Converte a agenda.yaml nos slots do dia (sem LLM)."""
-    ag = agenda()["instagram"]
+    ag = agenda().get("instagram", {})
     n = dia.toordinal()
     grade: list[Pauta] = []
     for slot in ag.get("feed", []):
-        pilares = slot["pilares_rotativos"]
-        pilar = pilares[n % len(pilares)]
+        lista = slot.get("pilares_rotativos") or ["frase_vendas"]
+        pilar = lista[n % len(lista)]
         grade.append(Pauta(plataforma="instagram", formato=_formato_feed(pilar), pilar=pilar, horario=slot["horario"]))
     for slot in ag.get("reels", []):
-        pilares = slot["pilares_rotativos"]
-        grade.append(Pauta(plataforma="instagram", formato="reel", pilar=pilares[n % len(pilares)], horario=slot["horario"]))
+        lista = slot.get("pilares_rotativos") or ["dica_vendas_video"]
+        grade.append(Pauta(plataforma="instagram", formato="reel", pilar=lista[n % len(lista)], horario=slot["horario"]))
     for slot in ag.get("stories", []):
         grade.append(Pauta(plataforma="instagram", formato="story", pilar=slot["pilar"], horario=slot["horario"]))
     return grade
@@ -73,7 +73,7 @@ def planejar(dia: date) -> list[Pauta]:
         return grade
 
     lista = "\n".join(
-        f"{i}. {p.formato} às {p.horario} | pilar={p.pilar}: {PILARES.get(p.pilar, '')}"
+        f"{i}. {p.formato} às {p.horario} | pilar={p.pilar}: {descricao_pilar(p.pilar)}"
         + (f" | TENDÊNCIA: {p.tema} ({p.referencia})" if p.referencia else "")
         for i, p in enumerate(grade)
     )
