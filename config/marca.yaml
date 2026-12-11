@@ -1,0 +1,71 @@
+# =====================================================================
+#  MARCA E10 EDUCACIONAL  -  base de conhecimento dos agentes
+#  >>> Tudo marcado com "PREENCHER" precisa ser revisado por você. <<<
+#  Os agentes SÓ podem afirmar sobre a E10 o que estiver escrito aqui
+#  (o agente Revisor bloqueia promessas que não estejam neste arquivo).
+# =====================================================================
+nome: "E10 Educacional"
+instagram: "@e10educacional"          # PREENCHER com o @ correto
+site: "https://e10educacional.com.br"  # PREENCHER
+whatsapp: ""                           # PREENCHER (ex: 5511999999999)
+
+# Quem é a E10 (uma ou duas frases). PREENCHER/AJUSTAR
+descricao: >
+  A E10 Educacional capacita profissionais e equipes do setor de telecom
+  (provedores de internet / ISPs) com treinamentos práticos de vendas,
+  atendimento e técnica, para aumentar resultados e reduzir cancelamentos.
+
+publico_alvo:
+  - Donos e gestores de provedores de internet (ISPs)
+  - Vendedores e consultores comerciais de telecom
+  - Equipes de atendimento, suporte e retenção
+  - Técnicos de campo (instalação e manutenção de fibra)
+
+# O que a E10 faz (serviços/produtos). PREENCHER
+servicos:
+  - Treinamentos de vendas para provedores de internet
+  - Capacitação de atendimento e retenção de clientes
+  - Cursos técnicos (fibra óptica, redes)
+  - Consultoria comercial para ISPs
+
+# Vantagens / diferenciais (os agentes usam isso nos posts institucionais). PREENCHER
+vantagens:
+  - Conteúdo 100% focado na realidade de provedores de internet
+  - Instrutores com experiência prática no mercado de telecom
+  - Treinamentos aplicáveis no dia seguinte
+  - Formatos online e presencial
+  - Certificado de conclusão
+
+# Provas sociais REAIS (números, depoimentos). Deixe vazio se não tiver -
+# o sistema nunca inventa números.
+provas_sociais: []
+#  - "Mais de 300 provedores atendidos"
+#  - "Depoimento: 'Aumentamos 40% das vendas em 3 meses' - Provedor X"
+
+chamada_padrao: "Fale com a E10 e capacite sua equipe. Link na bio!"
+
+tom_de_voz: >
+  Próximo, motivador e direto, como um gestor comercial experiente
+  falando com o time. Português do Brasil, sem gírias exageradas,
+  sem prometer resultados garantidos. Emojis com moderação.
+
+proibido:
+  - Prometer resultados garantidos ("garantimos X% de vendas")
+  - Falar mal de concorrentes ou operadoras pelo nome
+  - Inventar números, clientes ou depoimentos
+  - Assuntos políticos ou religiosos
+
+hashtags_base:
+  - "#E10Educacional"
+  - "#telecom"
+  - "#provedordeinternet"
+  - "#vendas"
+  - "#ISP"
+
+visual:
+  cor_primaria: "#0B2D5B"     # azul escuro  - PREENCHER com as cores reais
+  cor_secundaria: "#13A8E0"   # azul claro
+  cor_destaque: "#FFC107"     # amarelo
+  cor_texto: "#FFFFFF"
+  logo: "assets/logo.png"     # coloque o logo (PNG com fundo transparente)
+  fonte: "assets/fonts/Montserrat.ttf"

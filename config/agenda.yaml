@@ -1,0 +1,37 @@
+# =====================================================================
+#  AGENDA DIÁRIA DE CONTEÚDO
+#  O Estrategista planeja, os agentes produzem e o
+#  Publicador posta cada item no horário indicado (fuso do .env).
+# =====================================================================
+# Às "hora_geracao" o sistema cria o conteúdo do DIA SEGUINTE
+# (dá tempo de você aprovar no painel antes de postar).
+hora_geracao: "20:00"
+# O Caçador de Tendências roda todo dia neste horário
+hora_tendencias: "19:00"
+# Repost de vídeo AUTORIZADO (pasta data/repost_autorizado) vai ao ar neste horário
+horario_repost: "21:00"
+
+instagram:
+  # Posts de feed: o "pilar" roda em sequência a cada dia
+  feed:
+    - horario: "11:30"
+      pilares_rotativos: [vantagens_e10, dica_vendas_carrossel, frase_vendas, o_que_a_e10_faz, dica_vendas_carrossel, frase_vendas, telecom_curiosidade]
+  reels:
+    - horario: "18:30"
+      pilares_rotativos: [dica_vendas_video, tendencia_telecom, vantagens_e10_video]
+  stories:
+    - { horario: "08:30", pilar: frase_vendas }
+    - { horario: "12:30", pilar: dica_rapida }
+    - { horario: "15:30", pilar: o_que_a_e10_faz }
+    - { horario: "20:00", pilar: chamada_acao }
+
+# Já preparado para as próximas fases (desligado por enquanto)
+youtube:
+  ativo: false
+  shorts:
+    - { horario: "19:00", reaproveitar_reel: true }
+
+tiktok:
+  ativo: false
+  videos:
+    - { horario: "19:30", reaproveitar_reel: true }

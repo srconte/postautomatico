@@ -1,0 +1,180 @@
+"""Fila de posts em SQLite (simples e sem servidor extra)."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from dataclasses import dataclass, field, asdict
+from datetime import datetime
+from typing import Iterator
+
+from .config import settings
+
+# Status possíveis de um post
+RASCUNHO = "rascunho"
+AGUARDANDO = "aguardando_aprovacao"
+APROVADO = "aprovado"
+PUBLICADO = "publicado"
+REJEITADO = "rejeitado"
+ERRO = "erro"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    plataforma TEXT NOT NULL,          -- instagram | youtube | tiktok
+    formato TEXT NOT NULL,             -- feed | carrossel | story | reel | short
+    pilar TEXT NOT NULL,
+    titulo TEXT DEFAULT '',
+    legenda TEXT DEFAULT '',
+    midias TEXT DEFAULT '[]',          -- JSON: caminhos relativos a data/midia
+    conteudo TEXT DEFAULT '{}',        -- JSON: texto estruturado gerado pelo Redator
+    agendado_para TEXT NOT NULL,       -- ISO 8601 com fuso
+    status TEXT NOT NULL DEFAULT 'rascunho',
+    revisao TEXT DEFAULT '',
+    id_externo TEXT DEFAULT '',
+    link TEXT DEFAULT '',
+    erro TEXT DEFAULT '',
+    tentativas INTEGER DEFAULT 0,
+    criado_em TEXT NOT NULL,
+    publicado_em TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_posts_status ON posts(status, agendado_para);
+
+CREATE TABLE IF NOT EXISTS tendencias (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    titulo TEXT NOT NULL,
+    url TEXT NOT NULL UNIQUE,
+    plataforma TEXT DEFAULT '',
+    autor TEXT DEFAULT '',
+    por_que_viralizou TEXT DEFAULT '',
+    ideia_e10 TEXT DEFAULT '',
+    usada INTEGER DEFAULT 0,
+    encontrada_em TEXT NOT NULL
+);
+"""
+
+
+@dataclass
+class Post:
+    plataforma: str
+    formato: str
+    pilar: str
+    agendado_para: str
+    titulo: str = ""
+    legenda: str = ""
+    midias: list[str] = field(default_factory=list)
+    conteudo: dict = field(default_factory=dict)
+    status: str = RASCUNHO
+    revisao: str = ""
+    id_externo: str = ""
+    link: str = ""
+    erro: str = ""
+    tentativas: int = 0
+    criado_em: str = ""
+    publicado_em: str = ""
+    id: int | None = None
+
+    @classmethod
+    def de_linha(cls, r: sqlite3.Row) -> "Post":
+        d = dict(r)
+        d["midias"] = json.loads(d["midias"] or "[]")
+        d["conteudo"] = json.loads(d["conteudo"] or "{}")
+        return cls(**d)
+
+
+@contextmanager
+def conexao() -> Iterator[sqlite3.Connection]:
+    con = sqlite3.connect(settings().db_path)
+    con.row_factory = sqlite3.Row
+    try:
+        con.executescript(SCHEMA)
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+def salvar(p: Post) -> Post:
+    d = asdict(p)
+    d["midias"] = json.dumps(p.midias, ensure_ascii=False)
+    d["conteudo"] = json.dumps(p.conteudo, ensure_ascii=False)
+    if not d["criado_em"]:
+        d["criado_em"] = p.criado_em = datetime.now(settings().fuso).isoformat()
+    with conexao() as con:
+        if p.id is None:
+            d.pop("id")
+            cols = ",".join(d)
+            cur = con.execute(f"INSERT INTO posts ({cols}) VALUES ({','.join('?' * len(d))})", list(d.values()))
+            p.id = cur.lastrowid
+        else:
+            pid = d.pop("id")
+            sets = ",".join(f"{k}=?" for k in d)
+            con.execute(f"UPDATE posts SET {sets} WHERE id=?", [*d.values(), pid])
+    return p
+
+
+def buscar(pid: int) -> Post | None:
+    with conexao() as con:
+        r = con.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
+    return Post.de_linha(r) if r else None
+
+
+def listar(status: str | None = None, limite: int = 200) -> list[Post]:
+    with conexao() as con:
+        if status:
+            rs = con.execute("SELECT * FROM posts WHERE status=? ORDER BY agendado_para DESC LIMIT ?", (status, limite))
+        else:
+            rs = con.execute("SELECT * FROM posts ORDER BY agendado_para DESC LIMIT ?", (limite,))
+        return [Post.de_linha(r) for r in rs.fetchall()]
+
+
+def prontos_para_publicar(agora_iso: str) -> list[Post]:
+    with conexao() as con:
+        rs = con.execute(
+            "SELECT * FROM posts WHERE status=? AND agendado_para<=? AND tentativas<3 ORDER BY agendado_para",
+            (APROVADO, agora_iso),
+        )
+        return [Post.de_linha(r) for r in rs.fetchall()]
+
+
+def existe_no_dia(plataforma: str, formato: str, agendado_para: str) -> bool:
+    with conexao() as con:
+        r = con.execute(
+            "SELECT 1 FROM posts WHERE plataforma=? AND formato=? AND agendado_para=? AND status!=?",
+            (plataforma, formato, agendado_para, REJEITADO),
+        ).fetchone()
+    return r is not None
+
+
+def historico_titulos(limite: int = 60) -> list[str]:
+    """Títulos recentes, para os agentes não repetirem assunto."""
+    with conexao() as con:
+        rs = con.execute("SELECT titulo FROM posts WHERE titulo!='' ORDER BY id DESC LIMIT ?", (limite,))
+        return [r[0] for r in rs.fetchall()]
+
+
+# ---------- tendências ----------
+def salvar_tendencia(t: dict) -> bool:
+    with conexao() as con:
+        try:
+            con.execute(
+                "INSERT INTO tendencias (titulo,url,plataforma,autor,por_que_viralizou,ideia_e10,encontrada_em) VALUES (?,?,?,?,?,?,?)",
+                (t["titulo"], t["url"], t.get("plataforma", ""), t.get("autor", ""),
+                 t.get("por_que_viralizou", ""), t.get("ideia_e10", ""), datetime.now(settings().fuso).isoformat()),
+            )
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+
+def proxima_tendencia() -> dict | None:
+    with conexao() as con:
+        r = con.execute("SELECT * FROM tendencias WHERE usada=0 ORDER BY id DESC LIMIT 1").fetchone()
+        if r:
+            con.execute("UPDATE tendencias SET usada=1 WHERE id=?", (r["id"],))
+        return dict(r) if r else None
+
+
+def listar_tendencias(limite: int = 50) -> list[dict]:
+    with conexao() as con:
+        return [dict(r) for r in con.execute("SELECT * FROM tendencias ORDER BY id DESC LIMIT ?", (limite,))]

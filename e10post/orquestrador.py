@@ -1,0 +1,99 @@
+"""Orquestrador: coordena os agentes para produzir o conteúdo de um dia.
+
+Estrategista -> Redator -> Revisor -> Designer -> (Editor de Vídeo) -> fila
+"""
+from __future__ import annotations
+
+import logging
+import shutil
+from datetime import date, datetime, timedelta
+
+from . import db
+from .agents import designer, editor_video, estrategista, redator, revisor
+from .config import agenda, settings
+
+log = logging.getLogger(__name__)
+
+
+def _pasta(dia: date, nome: str):
+    return settings().dir_midia / dia.isoformat() / nome
+
+
+def produzir(pauta: estrategista.Pauta, dia: date) -> db.Post:
+    quando = estrategista.horario_para_iso(dia, pauta.horario)
+    conteudo = redator.escrever(pauta)
+    conteudo, parecer = revisor.revisar(pauta.formato, conteudo)
+
+    post = db.Post(plataforma=pauta.plataforma, formato=pauta.formato, pilar=pauta.pilar,
+                   agendado_para=quando, titulo=conteudo.titulo, legenda=conteudo.legenda,
+                   conteudo={**conteudo.model_dump(), "tema": pauta.tema, "angulo": pauta.angulo,
+                             "referencia": pauta.referencia})
+    post = db.salvar(post)  # pega o id para nomear a pasta
+
+    pasta = _pasta(dia, f"{post.id:05d}_{pauta.formato}")
+    artes = designer.criar_artes(conteudo, pauta.formato, pasta)
+    midias = list(artes)
+    if pauta.formato == "reel":
+        midias.append(editor_video.montar_video(artes, pasta / "reel.mp4"))
+    post.midias = [m.relative_to(settings().dir_midia).as_posix() for m in midias]
+
+    post.revisao = "\n".join(parecer.problemas)
+    if not parecer.aprovado:
+        post.status = db.AGUARDANDO
+        post.revisao = "REPROVADO PELO REVISOR:\n" + post.revisao
+    else:
+        post.status = db.AGUARDANDO if settings().aprovacao_manual else db.APROVADO
+    return db.salvar(post)
+
+
+def importar_reposts(dia: date) -> list[db.Post]:
+    """Vídeos com autorização do criador colocados em data/repost_autorizado/.
+
+    Para cada video.mp4, crie video.txt com:  1ª linha = crédito (ex: @criador),
+    demais linhas = legenda. Sempre exige aprovação manual no painel.
+    """
+    origem = settings().dir_dados / "repost_autorizado"
+    criados = []
+    for mp4 in sorted(origem.glob("*.mp4")):
+        txt = mp4.with_suffix(".txt")
+        linhas = txt.read_text(encoding="utf-8").splitlines() if txt.exists() else []
+        if not linhas:
+            log.warning("Repost %s ignorado: falta o arquivo .txt com o crédito do autor", mp4.name)
+            continue
+        credito, legenda = linhas[0].strip(), "\n".join(linhas[1:]).strip()
+        destino = _pasta(dia, "repost") / mp4.name
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(mp4), destino)
+        txt.unlink()
+        post = db.Post(plataforma="instagram", formato="reel", pilar="repost_autorizado",
+                       agendado_para=estrategista.horario_para_iso(dia, agenda().get("horario_repost", "21:00")),
+                       titulo=f"Repost {credito}", legenda=f"{legenda}\n\n🎥 Créditos: {credito}".strip(),
+                       midias=[destino.relative_to(settings().dir_midia).as_posix()],
+                       conteudo={"hashtags": []}, status=db.AGUARDANDO,
+                       revisao="Repost: confirme que você tem autorização do criador.")
+        criados.append(db.salvar(post))
+    return criados
+
+
+def gerar_dia(dia: date | None = None, incluir_passados: bool = False) -> list[db.Post]:
+    agora = datetime.now(settings().fuso)
+    dia = dia or agora.date()
+    log.info("Gerando conteúdo de %s", dia)
+    feitos: list[db.Post] = []
+    for pauta in estrategista.planejar(dia):
+        quando = estrategista.horario_para_iso(dia, pauta.horario)
+        if db.existe_no_dia(pauta.plataforma, pauta.formato, quando):
+            continue
+        if not incluir_passados and datetime.fromisoformat(quando) < agora:
+            continue  # horário já passou
+        try:
+            feitos.append(produzir(pauta, dia))
+        except Exception:  # um post com problema não derruba o dia inteiro
+            log.exception("Falha produzindo %s %s", pauta.formato, pauta.horario)
+    feitos += importar_reposts(dia)
+    log.info("%d posts criados para %s", len(feitos), dia)
+    return feitos
+
+
+def amanha() -> date:
+    return datetime.now(settings().fuso).date() + timedelta(days=1)

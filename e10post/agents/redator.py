@@ -1,0 +1,106 @@
+"""Agente Redator: escreve o texto das artes, a legenda e os roteiros."""
+from __future__ import annotations
+
+import random
+
+from pydantic import BaseModel, Field
+
+from ..config import marca, settings
+from ..llm import gerar_estruturado
+from .base import PILARES, contexto_marca
+from .estrategista import Pauta
+
+
+class Slide(BaseModel):
+    titulo: str = Field(description="Texto grande da arte (curto e forte)")
+    texto: str = Field(default="", description="Texto de apoio menor (pode ser vazio)")
+
+
+class Conteudo(BaseModel):
+    titulo: str = Field(description="Título interno do post, para histórico")
+    slides: list[Slide]
+    legenda: str = Field(description="Legenda do post SEM as hashtags")
+    hashtags: list[str]
+
+
+REGRAS_FORMATO = {
+    "feed": "1 slide. titulo com no máximo 10 palavras; texto com no máximo 25 palavras.",
+    "carrossel": "Entre 5 e 7 slides. Slide 1 = capa com gancho forte (titulo até 8 palavras). "
+                 "Slides do meio = um passo/ideia cada (titulo até 8 palavras, texto até 30 palavras). "
+                 "Último slide = conclusão + chamada para seguir/salvar/falar com a E10.",
+    "story": "1 slide. titulo com no máximo 12 palavras, texto até 15 palavras (pode ser vazio). "
+             "Legenda curta (stories não mostram legenda, ela fica só como registro).",
+    "reel": "Roteiro de 4 a 6 cenas; cada slide é o texto que aparece na tela por ~3 segundos "
+            "(titulo até 8 palavras, texto até 14 palavras). Cena 1 = gancho que prende nos 2 primeiros segundos. "
+            "Última cena = chamada para ação.",
+}
+
+
+def escrever(p: Pauta) -> Conteudo:
+    if not settings().tem_claude:
+        return _demo(p)
+    m = marca()
+    sistema = (
+        "Você é o Redator (copywriter) da E10 Educacional, especialista em conteúdo para Instagram "
+        "voltado a vendas e telecom. Escreve em português do Brasil, no tom de voz da marca.\n"
+        "Regras fixas:\n"
+        "- Sobre a E10, afirme SOMENTE o que está na ficha da marca. Nunca invente números, clientes ou depoimentos.\n"
+        "- Respeite a lista 'proibido' da ficha.\n"
+        "- Frases e dicas devem ser autorais (não copie frases famosas sem dar o crédito).\n"
+        "- Legenda: gancho na 1ª linha, parágrafos curtos, termine com chamada para ação.\n"
+        "- Hashtags: 8 a 15, misturando as da marca com específicas do assunto.\n\n" + contexto_marca()
+    )
+    pedido = (
+        f"Formato: {p.formato}\nPilar: {p.pilar} - {PILARES.get(p.pilar, '')}\n"
+        f"Tema: {p.tema or '(escolha você)'}\nÂngulo/gancho: {p.angulo or '(escolha você)'}\n"
+        + (f"Referência viral (use só como inspiração, recrie com o olhar da E10): {p.referencia}\n" if p.referencia else "")
+        + f"Regras do formato: {REGRAS_FORMATO[p.formato]}\n"
+        f"Chamada padrão da marca: {m.get('chamada_padrao', '')}"
+    )
+    return gerar_estruturado(sistema, pedido, Conteudo, esforco="medium")
+
+
+# ----------------------------------------------------------------------
+# Modo demonstração (sem chave da Anthropic): conteúdo pronto de exemplo
+# ----------------------------------------------------------------------
+_FRASES = [
+    ("Cliente não compra internet.", "Compra o que ele consegue fazer com ela."),
+    ("Quem pergunta mais, vende mais.", "Descubra a necessidade antes de falar de plano."),
+    ("Objeção não é um não.", "É um pedido de mais informação."),
+    ("Atendimento bom retém.", "Atendimento excelente gera indicação."),
+    ("Meta batida começa no primeiro contato.", "Trate cada lead como o mais importante do dia."),
+]
+_DICAS = [
+    ("Pare de vender megas", "Mostre o que o cliente vai conseguir fazer: home office, jogos, streaming sem travar."),
+    ("Use o silêncio a seu favor", "Depois de apresentar o preço, espere o cliente falar primeiro."),
+    ("Confirme a dor do cliente", "Repita com suas palavras o problema dele antes de oferecer a solução."),
+]
+
+
+def _demo(p: Pauta) -> Conteudo:
+    m = marca()
+    tags = list(m.get("hashtags_base", []))
+    if p.formato == "carrossel":
+        slides = [Slide(titulo="3 dicas para vender mais internet", texto="Arraste para o lado ➜")]
+        slides += [Slide(titulo=t, texto=x) for t, x in _DICAS]
+        slides.append(Slide(titulo="Quer sua equipe vendendo assim?", texto=m.get("chamada_padrao", "")))
+        return Conteudo(titulo="3 dicas para vender mais internet", slides=slides,
+                        legenda="Salve este post e compartilhe com seu time de vendas! 👇\n\n" + m.get("chamada_padrao", ""),
+                        hashtags=tags)
+    if p.formato == "reel":
+        slides = [Slide(titulo="Você ainda vende megas?", texto="Então presta atenção 👀")]
+        slides += [Slide(titulo=t, texto=x) for t, x in _DICAS]
+        slides.append(Slide(titulo="Capacite seu time com a E10", texto=m.get("chamada_padrao", "")))
+        return Conteudo(titulo="Pare de vender megas (reel)", slides=slides,
+                        legenda="Qual dessas você já usa? Comenta aqui! 👇", hashtags=tags)
+    if p.pilar in ("vantagens_e10", "o_que_a_e10_faz"):
+        item = random.choice(m.get("vantagens" if p.pilar == "vantagens_e10" else "servicos", ["E10 Educacional"]))
+        return Conteudo(titulo=item, slides=[Slide(titulo=item, texto=m.get("chamada_padrao", ""))],
+                        legenda=f"{item}.\n\n{m.get('descricao', '').strip()}\n\n{m.get('chamada_padrao', '')}",
+                        hashtags=tags)
+    if p.pilar == "chamada_acao":
+        return Conteudo(titulo="Chamada para ação", slides=[Slide(titulo="Sua equipe pronta para vender mais?",
+                        texto="Fale com a E10 👉 link na bio")], legenda="", hashtags=[])
+    t, x = random.choice(_FRASES if p.pilar == "frase_vendas" else _DICAS)
+    return Conteudo(titulo=t, slides=[Slide(titulo=t, texto=x)], legenda=f"{t} {x}\n\n{m.get('chamada_padrao', '')}",
+                    hashtags=tags)
