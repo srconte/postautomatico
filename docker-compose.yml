@@ -1,18 +1,30 @@
+# Feito para conviver com outros projetos na mesma VPS:
+# - não usa as portas 80/443 (o Caddy só sobe se você pedir: --profile https)
+# - limite de CPU e memória para nunca deixar os outros projetos lentos
+# - nomes próprios (projeto "e10post"), sem mexer em containers/redes de outros
+
+name: e10post
+
 services:
   app:
     build: .
     restart: unless-stopped
     env_file: .env
     volumes:
-      - ./data:/app/data          # banco + imagens/vídeos gerados
-      - ./config:/app/config      # marca.yaml e agenda.yaml (edite sem rebuild)
-      - ./assets:/app/assets      # logo, fontes, músicas
+      - ./data:/app/data          # banco + imagens/vídeos gerados + configurações do painel
+      - ./config:/app/config      # valores de fábrica
+      - ./assets:/app/assets      # fontes, músicas padrão
     ports:
-      - "127.0.0.1:8000:8000"     # no seu PC: abra http://localhost:8000
+      # Porta do painel. Padrão: 8010 (troque E10_PORTA no .env se estiver ocupada)
+      - "${E10_PORTA:-8010}:8000"
+    cpus: "1.5"
+    mem_limit: 1536m
 
-  # HTTPS automático (Let's Encrypt). Aponte o DNS do DOMINIO para a VPS.
+  # HTTPS automático (Let's Encrypt) - SÓ para VPS sem outro proxy nas portas 80/443.
+  # Se você já usa Nginx/Traefik/Caddy, NÃO suba este: aponte seu proxy para a porta do app.
   caddy:
     image: caddy:2
+    profiles: ["https"]
     restart: unless-stopped
     ports:
       - "80:80"

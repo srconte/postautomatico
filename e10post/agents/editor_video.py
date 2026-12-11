@@ -78,7 +78,7 @@ def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -
         "ffmpeg", "-y", "-loglevel", "error", *entradas,
         "-filter_complex", ";".join(filtros),
         "-map", f"[{atual}]", "-map", "[a]", "-t", f"{duracao:.2f}",
-        "-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-crf", "21",
+        "-threads", "2", "-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-crf", "21",
         "-pix_fmt", "yuv420p", "-r", str(FPS),
         "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart",
         str(destino),
