@@ -16,6 +16,7 @@ from datetime import date
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)
     args = sys.argv[1:] or ["ajuda"]
     cmd = args[0]
     if cmd == "servidor":

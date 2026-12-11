@@ -30,6 +30,7 @@ from .config import DIR_ASSETS_USUARIO, agenda, marca, pilares, settings
 from .orquestrador import amanha, conteudo_do_post, gerar_dia, refazer_com_ia, renderizar
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("apscheduler").setLevel(logging.WARNING)
 log = logging.getLogger(__name__)
 AQUI = Path(__file__).parent
 seguranca = HTTPBasic()
