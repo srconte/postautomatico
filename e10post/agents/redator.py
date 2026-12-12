@@ -71,7 +71,7 @@ def escrever(p: Pauta) -> Conteudo:
            if m.get("visual", {}).get("usar_fotos") or m.get("visual", {}).get("usar_videos") else "")
         + f"Chamada padrão da marca: {m.get('chamada_padrao', '')}"
     )
-    return gerar_estruturado(sistema, pedido, Conteudo, esforco="medium")
+    return gerar_estruturado(sistema, pedido, Conteudo, tarefa="texto")
 
 
 # ----------------------------------------------------------------------

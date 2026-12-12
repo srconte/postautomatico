@@ -172,7 +172,7 @@ def test_estrategista_usa_radar_de_tendencias(monkeypatch):
     monkeypatch.setattr(estrategista, "settings", lambda: real)
     pedidos = []
 
-    def falso(sistema, pedido, formato, esforco="medium"):
+    def falso(sistema, pedido, formato, esforco="medium", **k):
         pedidos.append(pedido)
         return estrategista.PlanoDoDia(itens=[estrategista.TemaEscolhido(indice=0, tema="3 erros", angulo="POV",
                                                                          tendencia_id=tid)])
@@ -184,7 +184,7 @@ def test_estrategista_usa_radar_de_tendencias(monkeypatch):
 
     capturado = []
     monkeypatch.setattr(redator, "settings", lambda: real)
-    monkeypatch.setattr(redator, "gerar_estruturado", lambda s, p, f, esforco="": capturado.append(p) or
+    monkeypatch.setattr(redator, "gerar_estruturado", lambda s, p, f, **k: capturado.append(p) or
                         redator.Conteudo(titulo="t", slides=[redator.Slide(titulo="a")], legenda="l", hashtags=[]))
     redator.escrever(alvo)
     assert "ESTRUTURA" in capturado[0] and "POV + lista de 3 erros" in capturado[0]
@@ -226,7 +226,7 @@ def test_analista_ranqueia_e_estrategista_remodela_campeao(monkeypatch):
     monkeypatch.setattr(estrategista, "settings", lambda: real)
     pedidos = []
 
-    def falso(sistema, pedido, formato, esforco="medium"):
+    def falso(sistema, pedido, formato, esforco="medium", **k):
         pedidos.append(pedido)
         return estrategista.PlanoDoDia(itens=[estrategista.TemaEscolhido(indice=0, tema="t", angulo="a", campeao="c1")])
     monkeypatch.setattr(estrategista, "gerar_estruturado", falso)

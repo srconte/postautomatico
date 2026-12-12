@@ -54,7 +54,7 @@ def test_diretor_configura_tudo_com_ia(monkeypatch):
     monkeypatch.setattr(diretor, "pesquisar_web", lambda *a, **k: "A E10 treina provedores.")
     recebido = {}
 
-    def falso(sistema, pedido, formato, esforco="medium"):
+    def falso(sistema, pedido, formato, esforco="medium", **k):
         recebido["pedido"] = pedido
         return _plano()
     monkeypatch.setattr(diretor, "gerar_estruturado", falso)

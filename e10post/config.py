@@ -40,6 +40,7 @@ def _bool(v, padrao: bool) -> bool:
 CAMPOS_AJUSTES = {
     "anthropic_api_key": ("ANTHROPIC_API_KEY", ""),
     "anthropic_model": ("ANTHROPIC_MODEL", "claude-opus-5-5"),
+    "modo_ia": ("MODO_IA", "economico"),
     "fuso_horario": ("FUSO_HORARIO", "America/Sao_Paulo"),
     "url_publica": ("URL_PUBLICA", "http://localhost:8000"),
     "aprovacao_manual": ("APROVACAO_MANUAL", True),
@@ -99,6 +100,7 @@ class Settings:
     pixabay_api_key: str = ""
     ig_username: str = ""
     meta_app_id: str = ""
+    modo_ia: str = "economico"
     voz_provedor: str = "edge"
     voz_nome: str = "pt-BR-AntonioNeural"
     voz_velocidade: str = "+8%"

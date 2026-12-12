@@ -33,7 +33,14 @@ _sched: BackgroundScheduler | None = None
 def _programar_horarios(sched: BackgroundScheduler) -> None:
     ag = agenda()
     h, m = _hm(ag.get("hora_tendencias", "19:00"))
-    sched.add_job(lambda: (_seguro("desempenho", analista.atualizar), _seguro("tendencias", cacador.cacar)), CronTrigger(hour=h, minute=m, timezone=settings().fuso),
+    fuso = settings().fuso
+    # likes/views dos seus posts: todo dia (não gasta IA)
+    sched.add_job(lambda: _seguro("desempenho", analista.atualizar), CronTrigger(hour=h, minute=m, timezone=fuso),
+                  id="desempenho", replace_existing=True)
+    # pesquisa de tendências na web (gasta IA): na frequência escolhida
+    quando = {"diaria": {}, "semanal": {"day_of_week": "mon"}, "quinzenal": {"day": "1,15"},
+              "mensal": {"day": "1"}}.get(ag.get("frequencia_tendencias", "semanal"), {"day_of_week": "mon"})
+    sched.add_job(lambda: _seguro("tendencias", cacador.cacar), CronTrigger(hour=h, minute=m, timezone=fuso, **quando),
                   id="tendencias", replace_existing=True)
 
     h, m = _hm(ag.get("hora_geracao", "20:00"))

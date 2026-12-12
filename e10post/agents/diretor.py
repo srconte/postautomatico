@@ -171,7 +171,7 @@ def configurar(texto: str) -> dict:
             f"Pesquise a empresa '{m.get('nome', '')}' (site: {m.get('site', '')}, Instagram: {m.get('instagram', '')}). "
             f"Diretrizes do dono para contexto:\n{texto}\n\n"
             "Quero: o que a empresa faz, serviços/cursos, público, diferenciais, números/provas reais, contatos.",
-            max_buscas=6)
+            max_buscas=6, tarefa="diretor")
     except Exception:
         log.exception("Pesquisa da empresa falhou; seguindo só com o texto do dono")
 
@@ -199,7 +199,7 @@ def configurar(texto: str) -> dict:
         f"{json.dumps({k: v for k, v in m.items() if k != 'visual'}, ensure_ascii=False)}\n"
         f"Pilares atuais: {json.dumps(pilares(), ensure_ascii=False)}\n\n"
         f"PESQUISA SOBRE A EMPRESA:\n{pesquisa or '(sem resultados)'}")})
-    plano = gerar_estruturado(sistema, conteudo, PlanoCriativo, esforco="high")
+    plano = gerar_estruturado(sistema, conteudo, PlanoCriativo, esforco="high", tarefa="diretor")
     aplicar(plano, texto)
     registro["resumo"] = plano.resumo_para_o_dono
     registro["plano"] = plano.model_dump()

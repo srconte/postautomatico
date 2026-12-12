@@ -14,9 +14,12 @@
   <label class="switch"><input type="checkbox" name="aprovacao_manual" {{ 'checked' if s.aprovacao_manual }}> Aprovação manual (eu aprovo antes de ir ao ar)</label>
   <h3 style="margin-top:22px">🤖 Claude (IA dos agentes)</h3>
   {{ chave('anthropic_api_key', 'Chave da API do Claude', s.anthropic_api_key, 'cole aqui (crie em platform.claude.com)') }}
-  <label>Modelo</label>
-  <select name="anthropic_model">{% for mo in ['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5'] %}<option {{ 'selected' if s.anthropic_model==mo }}>{{ mo }}</option>{% endfor %}</select>
-  <p class="mini">Opus = melhor qualidade · Sonnet = equilíbrio · Haiku = mais barato</p>
+  <label>Modo de gasto</label>
+  <select name="modo_ia">{% for v, n in [('economico','💰 Econômico: Haiku em tudo (centavos por mês)'),('equilibrado','⚖️ Equilibrado: Sonnet escreve, Haiku planeja'),('maximo','🏆 Máximo: o modelo abaixo em tudo')] %}<option value="{{ v }}" {{ 'selected' if s.modo_ia==v }}>{{ n }}</option>{% endfor %}</select>
+  <p class="mini">Estimativa com a agenda padrão (cerca de 7 posts por dia): Econômico ≈ US$ 0,50 a 1 por mês ·
+    Equilibrado ≈ US$ 5 a 8 por mês · Máximo (Opus) ≈ US$ 15 a 30 por mês. A ficha da marca fica em cache e as tendências são pesquisadas 1x por semana.</p>
+  <details><summary class="mini">Modelo do modo Máximo</summary>
+  <select name="anthropic_model">{% for mo in ['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5'] %}<option {{ 'selected' if s.anthropic_model==mo }}>{{ mo }}</option>{% endfor %}</select></details>
   <details style="margin-top:22px"><summary class="mini">Instagram — campos técnicos (preenchidos sozinhos ao conectar)</summary>
   <label>ID da conta</label><input type="text" name="ig_user_id" value="{{ s.ig_user_id }}">
   <label>Endereço da API</label><input type="text" name="ig_api_base" value="{{ s.ig_api_base }}">

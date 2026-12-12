@@ -388,6 +388,8 @@ def salvar_agenda(dados: str = Form(...), _=Depends(autenticar)):
     for k in ("hora_tendencias", "hora_geracao", "horario_repost"):
         if _hora_ok(novo.get(k)):
             ag[k] = novo[k]
+    if novo.get("frequencia_tendencias") in ("diaria", "semanal", "quinzenal", "mensal"):
+        ag["frequencia_tendencias"] = novo["frequencia_tendencias"]
     validos = set(pilares())
     ig = novo.get("instagram", {})
     ag["instagram"] = {
@@ -467,7 +469,7 @@ def pagina_ajustes(request: Request, teste: str = "", _=Depends(autenticar)):
 async def salvar_ajustes(request: Request, _=Depends(autenticar)):
     f = await request.form()
     novos = {k: str(f.get(k, "")).strip() for k in
-             ("anthropic_api_key", "anthropic_model", "ig_user_id", "ig_token", "ig_api_base", "url_publica",
+             ("anthropic_api_key", "anthropic_model", "modo_ia", "ig_user_id", "ig_token", "ig_api_base", "url_publica",
               "fuso_horario", "pexels_api_key", "pixabay_api_key", "voz_provedor", "voz_nome", "voz_velocidade",
               "volume_musica", "elevenlabs_api_key", "elevenlabs_voz_id") if k in f}
     novos["modo_teste"] = "modo_teste" in f

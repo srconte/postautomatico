@@ -153,3 +153,25 @@ def test_pixabay_foto_e_video(monkeypatch, tmp_path):
     assert pedidos[0][1]["key"] == "k" and pedidos[0][1]["orientation"] == "vertical"
     banco_imagens.buscar_video("fiber technician")
     assert baixados[-1] == "https://v/vert.mp4"  # prefere vertical, ignora curto e baixa resolução
+
+
+def test_modo_economico_usa_modelos_baratos():
+    from e10post import llm
+    assert llm.modelo_para("texto")[0] == "claude-haiku-5-5"
+    assert llm._extras("claude-haiku-5-5") == {}  # Haiku não tem fallback no servidor
+    config.salvar_ajustes({"modo_ia": "equilibrado"})
+    assert llm.modelo_para("texto")[0] == "claude-sonnet-5-5" and llm.modelo_para("leve")[0] == "claude-haiku-5-5"
+    assert llm._extras("claude-sonnet-5-5")["fallbacks"] == "default"
+    config.salvar_ajustes({"modo_ia": "maximo", "anthropic_model": "claude-opus-5-5"})
+    assert llm.modelo_para("leve")[0] == "claude-opus-5-5"
+
+
+def test_tendencias_semanais_e_desempenho_diario():
+    from e10post import agendador
+    sched = agendador.BackgroundScheduler(timezone=settings().fuso)
+    agendador._programar_horarios(sched)
+    jobs = {j.id: str(j.trigger) for j in sched.get_jobs()}
+    assert "day_of_week='mon'" in jobs["tendencias"] and "day_of_week" not in jobs["desempenho"]
+    ag = dict(config.agenda()); ag["frequencia_tendencias"] = "mensal"; config.salvar_agenda(ag)
+    agendador._programar_horarios(sched)
+    assert "day='1'" in {j.id: str(j.trigger) for j in sched.get_jobs()}["tendencias"]
