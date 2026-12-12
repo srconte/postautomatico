@@ -1,6 +1,7 @@
 {% macro card(p) %}
 <div class="card">
-  <div><span class="tag st-{{ p.status }}">{{ p.status|replace('_',' ') }}</span>{% if p.plataforma != 'instagram' %}<span class="tag" style="background:#1b2430;color:#fff">{{ {'youtube':'YouTube','tiktok':'TikTok'}.get(p.plataforma, p.plataforma) }}</span>{% endif %}<span class="tag">{{ 'vídeo' if p.plataforma != 'instagram' else p.formato }}</span><span class="tag">{{ p.agendado_para[8:10] }}/{{ p.agendado_para[5:7] }} {{ p.agendado_para[11:16] }}</span></div>
+  {% set simulado = p.status == 'publicado' and p.id_externo.startswith('teste-') %}
+  <div>{% if simulado %}<span class="tag" style="background:#fff3cd;color:#7a5b00">🧪 só simulado (modo teste)</span>{% else %}<span class="tag st-{{ p.status }}">{{ {'aprovado':'✅ aprovado · agendado','aguardando':'aguardando sua aprovação','publicado':'✅ publicado','erro':'❌ erro'}.get(p.status, p.status|replace('_',' ')) }}</span>{% endif %}{% if p.plataforma != 'instagram' %}<span class="tag" style="background:#1b2430;color:#fff">{{ {'youtube':'YouTube','tiktok':'TikTok'}.get(p.plataforma, p.plataforma) }}</span>{% endif %}<span class="tag">{{ 'vídeo' if p.plataforma != 'instagram' else p.formato }}</span><span class="tag">{{ p.agendado_para[8:10] }}/{{ p.agendado_para[5:7] }} {{ p.agendado_para[11:16] }}</span></div>
   <h3 style="margin:6px 0 10px">{{ p.titulo }}</h3>
   {% set video = videos_de(p) %}{% set imgs = imagens_de(p) %}
   {% if video %}<video src="/midia/{{ video[0] }}" controls preload="metadata"></video>
@@ -12,6 +13,7 @@
   {% if p.link %}<p><a href="{{ p.link }}" target="_blank">Ver no Instagram ↗</a></p>{% endif %}
   <form method="post" action="/post/{{ p.id }}/rapido" style="margin-top:10px">
     <a class="btn cinza" href="/post/{{ p.id }}">✏️ Editar</a>
+    {% if simulado %}<button class="btn azul" name="acao" value="agora" onclick="return confirm('Publicar de verdade no Instagram agora?')">Publicar de verdade</button>{% endif %}
     {% if p.status != 'publicado' %}
     {% if p.status != 'aprovado' %}<button class="btn verde" name="acao" value="aprovar">Aprovar</button>{% endif %}
     <button class="btn azul" name="acao" value="agora" onclick="return confirm('Publicar agora?')">Publicar agora</button>

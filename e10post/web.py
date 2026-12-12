@@ -195,7 +195,17 @@ def acao_rapida(pid: int, acao: str = Form(...), _=Depends(autenticar)):
         db.salvar(p)
         if acao == "agora":
             p = publicador.publicar_post(p)
-            return voltar("/fila", "Publicado! ✅" if p.status == db.PUBLICADO else "Erro ao publicar: veja o card")
+            if p.status != db.PUBLICADO:
+                return voltar("/fila", f"❌ Não publicou: {p.erro[:300]}")
+            if p.id_externo.startswith("teste-"):
+                return voltar("/fila", "🧪 MODO TESTE LIGADO: o post NÃO foi para o Instagram, foi só simulado. "
+                                       "Desligue o modo teste em Configurações e clique em “Publicar de verdade”.")
+            return voltar("/fila", "✅ Publicado no Instagram!")
+        quando = datetime.fromisoformat(p.agendado_para)
+        if quando <= datetime.now(settings().fuso):
+            return voltar("/fila", "✅ Aprovado. O horário já passou, então ele vai ao ar no próximo minuto.")
+        extra = " (🧪 modo teste ligado: vai ser só simulado)" if settings().modo_teste else ""
+        return voltar("/fila", f"✅ Aprovado. Vai ao ar sozinho em {quando.strftime('%d/%m às %H:%M')}{extra}.")
     return voltar("/fila", "Feito ✅")
 
 
