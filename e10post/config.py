@@ -47,14 +47,24 @@ CAMPOS_AJUSTES = {
     "ig_user_id": ("IG_USER_ID", ""),
     "ig_token": ("IG_ACCESS_TOKEN", ""),
     "ig_api_base": ("IG_API_BASE", "https://graph.facebook.com/v23.0"),
-    "youtube_client_secret": ("YOUTUBE_CLIENT_SECRET_FILE", ""),
-    "tiktok_token": ("TIKTOK_ACCESS_TOKEN", ""),
+    # YouTube (OAuth do Google)
+    "youtube_client_id": ("YOUTUBE_CLIENT_ID", ""),
+    "youtube_client_secret": ("YOUTUBE_CLIENT_SECRET", ""),
+    "youtube_refresh_token": ("YOUTUBE_REFRESH_TOKEN", ""),
+    "youtube_canal": ("YOUTUBE_CANAL", ""),
+    "youtube_privacidade": ("YOUTUBE_PRIVACIDADE", "public"),
+    # TikTok (Content Posting API)
+    "tiktok_client_key": ("TIKTOK_CLIENT_KEY", ""),
+    "tiktok_client_secret": ("TIKTOK_CLIENT_SECRET", ""),
+    "tiktok_refresh_token": ("TIKTOK_REFRESH_TOKEN", ""),
+    "tiktok_usuario": ("TIKTOK_USUARIO", ""),
     "pexels_api_key": ("PEXELS_API_KEY", ""),
     "pixabay_api_key": ("PIXABAY_API_KEY", ""),
     "ig_username": ("IG_USERNAME", ""),
     "ig_token_renovado_em": ("IG_TOKEN_RENOVADO_EM", ""),
 }
-SEGREDOS = {"anthropic_api_key", "ig_token", "tiktok_token", "pexels_api_key", "pixabay_api_key"}
+SEGREDOS = {"anthropic_api_key", "ig_token", "pexels_api_key", "pixabay_api_key",
+            "youtube_client_secret", "youtube_refresh_token", "tiktok_client_secret", "tiktok_refresh_token"}
 
 
 @dataclass
@@ -68,8 +78,15 @@ class Settings:
     ig_user_id: str = ""
     ig_token: str = ""
     ig_api_base: str = ""
+    youtube_client_id: str = ""
     youtube_client_secret: str = ""
-    tiktok_token: str = ""
+    youtube_refresh_token: str = ""
+    youtube_canal: str = ""
+    youtube_privacidade: str = "public"
+    tiktok_client_key: str = ""
+    tiktok_client_secret: str = ""
+    tiktok_refresh_token: str = ""
+    tiktok_usuario: str = ""
     pexels_api_key: str = ""
     pixabay_api_key: str = ""
     ig_username: str = ""
@@ -133,6 +150,15 @@ def settings() -> Settings:
         d.mkdir(parents=True, exist_ok=True)
     _cache["settings"] = (chave, s)
     return s
+
+
+def apagar_ajustes(*campos: str) -> None:
+    """Remove campos salvos (ex.: desconectar uma conta)."""
+    atuais = ajustes_salvos()
+    for c in campos:
+        atuais[c] = ""
+    DIR_CONFIG_USUARIO.mkdir(parents=True, exist_ok=True)
+    _ARQ_AJUSTES.write_text(json.dumps(atuais, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def salvar_ajustes(novos: dict) -> None:

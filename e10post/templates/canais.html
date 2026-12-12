@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% macro chave(nome, rotulo, valor, dica) %}
+  <label>{{ rotulo }} {% if valor %}<span class="selo-ok">✅ Salva</span>{% else %}<span class="selo-falta">não configurada</span>{% endif %}</label>
+  <input type="password" name="{{ nome }}" autocomplete="off"
+    placeholder="{{ ('•••••••• termina em ' ~ valor[-4:] ~ ' — para trocar, cole a nova aqui') if valor else dica }}">
+{% endmacro %}
+{% block corpo %}
+<h1>📺 YouTube e TikTok</h1>
+<p class="sub">Só vídeo. Para economizar, eles usam <b>o mesmo vídeo do Reel do Instagram</b> do dia (sem gastar IA de novo).
+Num dia sem Reel, eles não postam.</p>
+<div class="duas">
+<!-- ===================== YOUTUBE ===================== -->
+<div class="card">
+  <h3>▶️ YouTube Shorts</h3>
+  {% if s.youtube_refresh_token %}<div class="faixa ok">Conectado ao canal <b>{{ s.youtube_canal or '(sem nome)' }}</b>.</div>
+  {% else %}<div class="faixa info">Ainda não conectado.</div>{% endif %}
+  <form method="post" action="/canais/youtube">
+    <label class="switch"><input type="checkbox" name="ativo" {{ 'checked' if yt.ativo }}> Postar no YouTube todo dia</label>
+    <div class="duas" style="gap:12px">
+      <div><label>Horário</label><input type="time" name="horario" value="{{ yt.horario }}"></div>
+      <div><label>Visibilidade</label><select name="privacidade">
+        {% for v, n in [('public','Público'),('unlisted','Não listado'),('private','Privado')] %}<option value="{{ v }}" {{ 'selected' if s.youtube_privacidade==v }}>{{ n }}</option>{% endfor %}</select></div>
+    </div>
+    <label>ID do cliente OAuth <small>(termina em .apps.googleusercontent.com)</small></label>
+    <input type="text" name="youtube_client_id" value="{{ s.youtube_client_id }}">
+    {{ chave('youtube_client_secret', 'Chave secreta do cliente', s.youtube_client_secret, 'GOCSPX-...') }}
+    <div style="margin-top:12px"><button class="btn cinza" name="acao" value="salvar">💾 Salvar</button>
+      <button class="btn azul" name="acao" value="conectar">🔗 Salvar e conectar YouTube</button>
+      {% if s.youtube_refresh_token %}<button class="btn verm" name="acao" value="desconectar" onclick="return confirm('Desconectar o YouTube?')">Desconectar</button>{% endif %}</div>
+  </form>
+  {% if not s.url_publica.startswith('https') %}
+  <form method="post" action="/canais/youtube/codigo" style="margin-top:14px">
+    <label>Depois do login, o navegador abriu uma página de erro (“localhost”)? <small>Normal. Copie o endereço inteiro da barra e cole aqui:</small></label>
+    <input type="text" name="endereco" placeholder="http://localhost:8010/youtube/callback?state=...&code=...">
+    <button class="btn verde" style="margin-top:8px">Concluir conexão</button>
+  </form>{% endif %}
+  <details style="margin-top:14px"><summary><b>Como configurar (10 minutos, uma vez só)</b></summary>
+    <ol style="line-height:1.7;font-size:14px">
+      <li>Entre em <b>console.cloud.google.com</b> com a conta Google do canal → crie um projeto “E10 Posts”.</li>
+      <li><b>APIs e serviços → Biblioteca</b> → procure <b>YouTube Data API v3</b> → <b>Ativar</b>.</li>
+      <li><b>Tela de consentimento OAuth</b> → tipo <b>Externo</b> → preencha nome e e-mail → salve.
+        Depois clique em <b>Publicar aplicativo</b> (em modo “Teste” o login vence a cada 7 dias).</li>
+      <li><b>Credenciais → Criar credenciais → ID do cliente OAuth</b> → tipo <b>Aplicativo da Web</b>.</li>
+      <li>Em <b>URIs de redirecionamento autorizados</b> coloque exatamente:<br><code>{{ yt_redirect }}</code></li>
+      <li>Copie o <b>ID do cliente</b> e a <b>Chave secreta</b>, cole aqui e clique em <b>Salvar e conectar</b>.</li>
+      <li>Na tela do Google pode aparecer “O Google não verificou este app”: clique em <b>Avançado → Acessar</b> (o app é seu).</li>
+    </ol>
+    <p class="mini">⚠️ Regra do Google: projetos novos enviam vídeos como <b>privados</b> até passar pela auditoria gratuita
+    (“YouTube API Services – Audit and Quota Extension Form”). Depois da aprovação, os vídeos saem públicos automaticamente.</p>
+  </details>
+</div>
+<!-- ===================== TIKTOK ===================== -->
+<div class="card">
+  <h3>🎵 TikTok</h3>
+  {% if s.tiktok_refresh_token %}<div class="faixa ok">Conectado como <b>@{{ s.tiktok_usuario or '?' }}</b>.</div>
+  {% else %}<div class="faixa info">Ainda não conectado.</div>{% endif %}
+  {% if not s.url_publica.startswith('https') %}<div class="faixa teste">O TikTok exige o painel em <b>HTTPS</b> (domínio com cadeado). Configure o domínio no Nginx Proxy Manager e troque o “Endereço público” em Configurações.</div>{% endif %}
+  <form method="post" action="/canais/tiktok">
+    <label class="switch"><input type="checkbox" name="ativo" {{ 'checked' if tt.ativo }}> Postar no TikTok todo dia</label>
+    <label>Horário</label><input type="time" name="horario" value="{{ tt.horario }}">
+    <label>Client key</label><input type="text" name="tiktok_client_key" value="{{ s.tiktok_client_key }}">
+    {{ chave('tiktok_client_secret', 'Client secret', s.tiktok_client_secret, 'cole aqui') }}
+    <div style="margin-top:12px"><button class="btn cinza" name="acao" value="salvar">💾 Salvar</button>
+      <button class="btn azul" name="acao" value="conectar" {{ 'disabled' if not s.url_publica.startswith('https') }}>🔗 Salvar e conectar TikTok</button>
+      {% if s.tiktok_refresh_token %}<button class="btn verm" name="acao" value="desconectar" onclick="return confirm('Desconectar o TikTok?')">Desconectar</button>{% endif %}</div>
+  </form>
+  <details style="margin-top:14px"><summary><b>Como configurar (uma vez só)</b></summary>
+    <ol style="line-height:1.7;font-size:14px">
+      <li>Entre em <b>developers.tiktok.com</b> com a conta do TikTok da E10 → <b>Manage apps → Connect an app</b>.</li>
+      <li>Adicione os produtos <b>Login Kit</b> e <b>Content Posting API</b> (ligue a opção <b>Direct Post</b>).</li>
+      <li>Escopos: <b>user.info.basic</b> e <b>video.publish</b>.</li>
+      <li>No Login Kit, em <b>Redirect URI</b>, coloque exatamente:<br><code>{{ tt_redirect }}</code></li>
+      <li>Copie o <b>Client key</b> e o <b>Client secret</b>, cole aqui e clique em <b>Salvar e conectar</b>.</li>
+    </ol>
+    <p class="mini">⚠️ Regra do TikTok: até o app passar pela auditoria (pedida no próprio portal), os vídeos só podem sair
+    como <b>“Somente eu”</b>. Depois da aprovação, o sistema posta em público automaticamente.</p>
+  </details>
+</div>
+</div>
+{% endblock %}

@@ -66,7 +66,7 @@ class Instagram(Plataforma):
         return ResultadoPublicacao(id_externo=mid, link=link)
 
     # ---------- interface ----------
-    def publicar(self, formato: str, midias: list[Path], legenda: str) -> ResultadoPublicacao:
+    def publicar(self, formato: str, midias: list[Path], legenda: str, titulo: str = "") -> ResultadoPublicacao:
         urls = [self.url_publica(m) for m in midias]
         if settings().modo_teste:
             log.info("[MODO TESTE] Instagram %s: %s", formato, urls)

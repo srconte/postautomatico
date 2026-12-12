@@ -39,10 +39,11 @@ instagram:
     - { horario: "15:30", pilar: o_que_a_e10_faz }
     - { horario: "20:00", pilar: chamada_acao }
 
-# Já preparado para as próximas fases (desligado por enquanto)
+# YouTube Shorts e TikTok: só vídeo. "reaproveitar_reel: true" posta o mesmo Reel do dia;
+# false cria um vídeo diferente só para a plataforma.
 youtube:
   ativo: false
-  shorts:
+  videos:
     - { horario: "19:00", reaproveitar_reel: true }
 
 tiktok:

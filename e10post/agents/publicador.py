@@ -21,7 +21,7 @@ def publicar_post(p: db.Post) -> db.Post:
     if p.formato == "reel":
         midias = [m for m in midias if m.suffix == ".mp4"]
     try:
-        r = obter(p.plataforma).publicar(p.formato, midias, legenda_final(p))
+        r = obter(p.plataforma).publicar(p.formato, midias, legenda_final(p), titulo=p.titulo)
         p.status, p.id_externo, p.link, p.erro = db.PUBLICADO, r.id_externo, r.link, ""
         p.publicado_em = datetime.now(settings().fuso).isoformat()
         log.info("Publicado #%s (%s %s) %s", p.id, p.plataforma, p.formato, r.link)

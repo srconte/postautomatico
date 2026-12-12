@@ -32,7 +32,7 @@ def escolher_estilo(post: db.Post) -> str:
 def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
     """(Re)gera as artes e o vídeo de um post a partir do conteúdo."""
     dia = datetime.fromisoformat(post.agendado_para).date()
-    pasta = _pasta(dia, f"{post.id:05d}_{post.formato}")
+    pasta = _pasta(dia, f"{post.id:05d}_{post.formato if post.plataforma == 'instagram' else post.plataforma}")
     if pasta.exists():
         shutil.rmtree(pasta)
     visual = marca().get("visual", {})
@@ -135,19 +135,56 @@ def gerar_dia(dia: date | None = None, incluir_passados: bool = False) -> list[d
     dia = dia or agora.date()
     log.info("Gerando conteúdo de %s", dia)
     feitos: list[db.Post] = []
-    for pauta in estrategista.planejar(dia):
+    pautas = estrategista.planejar(dia)
+    # primeiro o conteúdo próprio; depois os vídeos que reaproveitam o Reel do dia
+    for pauta in sorted(pautas, key=lambda p: p.reaproveitar):
         quando = estrategista.horario_para_iso(dia, pauta.horario)
         if db.existe_no_dia(pauta.plataforma, pauta.formato, quando):
             continue
         if not incluir_passados and datetime.fromisoformat(quando) < agora:
             continue  # horário já passou
         try:
+            if pauta.reaproveitar:
+                # economia: YouTube/TikTok usam o MESMO vídeo do Reel (sem gastar IA de novo)
+                reel = _reel_do_dia(dia)
+                if reel:
+                    feitos.append(_clonar_video(reel, pauta, quando))
+                else:
+                    log.info("Sem Reel em %s: %s não posta hoje", dia, pauta.plataforma)
+                continue
             feitos.append(produzir(pauta, dia))
         except Exception:  # um post com problema não derruba o dia inteiro
-            log.exception("Falha produzindo %s %s", pauta.formato, pauta.horario)
+            log.exception("Falha produzindo %s %s %s", pauta.plataforma, pauta.formato, pauta.horario)
     feitos += importar_reposts(dia)
     log.info("%d posts criados para %s", len(feitos), dia)
     return feitos
+
+
+def _reel_do_dia(dia: date) -> db.Post | None:
+    for p in db.listar(limite=500):
+        if (p.plataforma == "instagram" and p.formato == "reel" and p.agendado_para.startswith(dia.isoformat())
+                and p.status != db.REJEITADO and any(m.endswith(".mp4") for m in p.midias)):
+            return p
+    return None
+
+
+def _clonar_video(reel: db.Post, pauta: estrategista.Pauta, quando: str) -> db.Post:
+    """Mesmo vídeo do Reel, publicado também no YouTube Shorts / TikTok."""
+    status = reel.status if reel.status in (db.AGUARDANDO, db.APROVADO) else db.AGUARDANDO
+    post = db.salvar(db.Post(plataforma=pauta.plataforma, formato="reel", pilar=reel.pilar, agendado_para=quando,
+                             titulo=reel.titulo, legenda=reel.legenda,
+                             conteudo={**reel.conteudo, "copia_do_post": reel.id}, status=status,
+                             revisao=reel.revisao))
+    # cópia própria dos arquivos: editar o Reel original não quebra este post
+    dia = datetime.fromisoformat(quando).date()
+    pasta = _pasta(dia, f"{post.id:05d}_{pauta.plataforma}")
+    pasta.mkdir(parents=True, exist_ok=True)
+    for m in reel.midias:
+        origem = settings().dir_midia / m
+        if origem.exists():
+            shutil.copy2(origem, pasta / origem.name)
+            post.midias.append((pasta / origem.name).relative_to(settings().dir_midia).as_posix())
+    return db.salvar(post)
 
 
 def amanha() -> date:

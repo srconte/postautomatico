@@ -86,7 +86,8 @@ def render(request: Request, nome: str, menu: str, titulo: str, **ctx) -> HTMLRe
 
 def voltar(url: str, msg: str = "") -> RedirectResponse:
     sep = "&" if "?" in url else "?"
-    return RedirectResponse(f"{url}{sep}msg={msg}" if msg else url, status_code=303)
+    from urllib.parse import quote
+    return RedirectResponse(f"{url}{sep}msg={quote(msg)}" if msg else url, status_code=303)
 
 
 def _linhas(txt: str) -> list[str]:
@@ -488,6 +489,136 @@ async def enviar_musica(arquivo: UploadFile = File(...), _=Depends(autenticar)):
 def apagar_musica(nome: str = Form(...), _=Depends(autenticar)):
     (DIR_ASSETS_USUARIO / "musicas" / Path(nome).name).unlink(missing_ok=True)
     return voltar("/ajustes", "Música apagada.")
+
+
+# ======================================================================
+# YouTube e TikTok
+# ======================================================================
+_estados_oauth: dict[str, tuple[str, float]] = {}
+
+
+def _novo_estado(plataforma: str) -> str:
+    import time
+    agora = time.time()
+    for k, (_, t) in list(_estados_oauth.items()):
+        if agora - t > 1800:
+            _estados_oauth.pop(k, None)
+    st = secrets.token_urlsafe(16)
+    _estados_oauth[st] = (plataforma, agora)
+    return st
+
+
+def _estado_ok(st: str, plataforma: str) -> bool:
+    v = _estados_oauth.pop(st or "", None)
+    return bool(v and v[0] == plataforma)
+
+
+def redirect_youtube() -> str:
+    from urllib.parse import urlparse
+    u = settings().url_publica
+    if u.startswith("https://"):
+        return f"{u}/youtube/callback"
+    porta = urlparse(u).port or 80
+    return f"http://localhost:{porta}/youtube/callback"  # o Google só aceita http em "localhost"
+
+
+def redirect_tiktok() -> str:
+    return f"{settings().url_publica}/tiktok/callback"
+
+
+def _slot(plat: str) -> dict:
+    cfg = agenda().get(plat, {}) or {}
+    videos = cfg.get("videos") or cfg.get("shorts") or [{}]
+    return {"ativo": bool(cfg.get("ativo")), "horario": videos[0].get("horario", "19:00")}
+
+
+def _salvar_slot(plat: str, ativo: bool, horario: str) -> None:
+    ag = dict(agenda())
+    atual = _slot(plat)
+    ag[plat] = {"ativo": ativo, "videos": [{"horario": horario if _hora_ok(horario) else atual["horario"],
+                                            "reaproveitar_reel": True}]}
+    config.salvar_agenda(ag)
+
+
+@app.get("/canais", response_class=HTMLResponse)
+def canais(request: Request, _=Depends(autenticar)):
+    return render(request, "canais.html", "canais", "YouTube e TikTok", yt=_slot("youtube"), tt=_slot("tiktok"),
+                  yt_redirect=redirect_youtube(), tt_redirect=redirect_tiktok())
+
+
+@app.post("/canais/youtube")
+async def canais_youtube(request: Request, _=Depends(autenticar)):
+    from .platforms import youtube
+    f = await request.form()
+    acao = f.get("acao")
+    if acao == "desconectar":
+        config.apagar_ajustes("youtube_refresh_token", "youtube_canal")
+        _salvar_slot("youtube", False, str(f.get("horario", "")))
+        return voltar("/canais", "YouTube desconectado.")
+    config.salvar_ajustes({"youtube_client_id": str(f.get("youtube_client_id", "")).strip(),
+                           "youtube_client_secret": str(f.get("youtube_client_secret", "")).strip(),
+                           "youtube_privacidade": str(f.get("privacidade", "public"))})
+    _salvar_slot("youtube", "ativo" in f, str(f.get("horario", "")))
+    if acao == "conectar":
+        if not (settings().youtube_client_id and settings().youtube_client_secret):
+            return voltar("/canais", "❌ Preencha o ID do cliente e a chave secreta antes de conectar.")
+        return RedirectResponse(youtube.url_autorizacao(redirect_youtube(), _novo_estado("youtube")), status_code=303)
+    return voltar("/canais", f"✅ YouTube salvo às {datetime.now(settings().fuso).strftime('%H:%M')}")
+
+
+def _concluir(plat: str, code: str, state: str) -> RedirectResponse:
+    from .platforms import tiktok, youtube
+    if not code or not _estado_ok(state, plat):
+        return voltar("/canais", "❌ Login expirado ou inválido. Clique em conectar de novo.")
+    try:
+        if plat == "youtube":
+            r = youtube.trocar_codigo(code, redirect_youtube())
+            return voltar("/canais", f"✅ YouTube conectado: {r['canal']}")
+        r = tiktok.trocar_codigo(code, redirect_tiktok())
+        return voltar("/canais", f"✅ TikTok conectado: @{r['usuario']}")
+    except Exception as e:  # noqa: BLE001
+        return voltar("/canais", f"❌ Não consegui conectar: {e}")
+
+
+@app.get("/youtube/callback")
+def youtube_callback(code: str = "", state: str = "", error: str = "", _=Depends(autenticar)):
+    if error:
+        return voltar("/canais", f"❌ Google: {error}")
+    return _concluir("youtube", code, state)
+
+
+@app.post("/canais/youtube/codigo")
+def youtube_codigo_colado(endereco: str = Form(...), _=Depends(autenticar)):
+    from urllib.parse import parse_qs, urlparse
+    q = parse_qs(urlparse(endereco.strip()).query)
+    return _concluir("youtube", q.get("code", [""])[0], q.get("state", [""])[0])
+
+
+@app.post("/canais/tiktok")
+async def canais_tiktok(request: Request, _=Depends(autenticar)):
+    from .platforms import tiktok
+    f = await request.form()
+    acao = f.get("acao")
+    if acao == "desconectar":
+        config.apagar_ajustes("tiktok_refresh_token", "tiktok_usuario")
+        _salvar_slot("tiktok", False, str(f.get("horario", "")))
+        return voltar("/canais", "TikTok desconectado.")
+    config.salvar_ajustes({"tiktok_client_key": str(f.get("tiktok_client_key", "")).strip(),
+                           "tiktok_client_secret": str(f.get("tiktok_client_secret", "")).strip()})
+    _salvar_slot("tiktok", "ativo" in f, str(f.get("horario", "")))
+    if acao == "conectar":
+        if not (settings().tiktok_client_key and settings().tiktok_client_secret):
+            return voltar("/canais", "❌ Preencha o Client key e o Client secret antes de conectar.")
+        return RedirectResponse(tiktok.url_autorizacao(redirect_tiktok(), _novo_estado("tiktok")), status_code=303)
+    return voltar("/canais", f"✅ TikTok salvo às {datetime.now(settings().fuso).strftime('%H:%M')}")
+
+
+@app.get("/tiktok/callback")
+def tiktok_callback(code: str = "", state: str = "", error: str = "", error_description: str = "",
+                    _=Depends(autenticar)):
+    if error:
+        return voltar("/canais", f"❌ TikTok: {error_description or error}")
+    return _concluir("tiktok", code, state)
 
 
 def _404():

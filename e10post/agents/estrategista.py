@@ -22,6 +22,7 @@ class Pauta(BaseModel):
     tema: str = ""          # assunto específico escolhido pelo estrategista
     angulo: str = ""        # abordagem / gancho
     referencia: str = ""    # link de tendência, se houver
+    reaproveitar: bool = False  # YouTube/TikTok: usar o Reel do Instagram do mesmo dia
 
 
 class TemaEscolhido(BaseModel):
@@ -52,7 +53,19 @@ def montar_grade(dia: date) -> list[Pauta]:
         grade.append(Pauta(plataforma="instagram", formato="reel", pilar=lista[n % len(lista)], horario=slot["horario"]))
     for slot in ag.get("stories", []):
         grade.append(Pauta(plataforma="instagram", formato="story", pilar=slot["pilar"], horario=slot["horario"]))
+    # YouTube Shorts e TikTok (só vídeo)
+    rotacao = [x for s in ag.get("reels", []) for x in s.get("pilares_rotativos", [])] or ["dica_vendas_video"]
+    for plat in PLATAFORMAS_VIDEO:
+        cfg = agenda().get(plat, {}) or {}
+        if not cfg.get("ativo"):
+            continue
+        for i, slot in enumerate(cfg.get("videos") or cfg.get("shorts") or []):
+            grade.append(Pauta(plataforma=plat, formato="reel", pilar=rotacao[(n + i + 1) % len(rotacao)],
+                               horario=slot["horario"], reaproveitar=bool(slot.get("reaproveitar_reel", True))))
     return grade
+
+
+PLATAFORMAS_VIDEO = ("youtube", "tiktok")
 
 
 def planejar(dia: date) -> list[Pauta]:
@@ -72,10 +85,11 @@ def planejar(dia: date) -> list[Pauta]:
     if not settings().tem_claude:
         return grade
 
+    para_planejar = [p for p in grade if not p.reaproveitar]
     lista = "\n".join(
-        f"{i}. {p.formato} às {p.horario} | pilar={p.pilar}: {descricao_pilar(p.pilar)}"
+        f"{i}. {p.plataforma} {p.formato} às {p.horario} | pilar={p.pilar}: {descricao_pilar(p.pilar)}"
         + (f" | TENDÊNCIA: {p.tema} ({p.referencia})" if p.referencia else "")
-        for i, p in enumerate(grade)
+        for i, p in enumerate(para_planejar)
     )
     recentes = "\n".join(f"- {t}" for t in db.historico_titulos()) or "(nenhum ainda)"
     sistema = (
@@ -91,9 +105,10 @@ def planejar(dia: date) -> list[Pauta]:
     )
     plano = gerar_estruturado(sistema, pedido, PlanoDoDia, esforco="medium")
     for item in plano.itens:
-        if 0 <= item.indice < len(grade):
-            grade[item.indice].tema = grade[item.indice].tema or item.tema
-            grade[item.indice].angulo = grade[item.indice].angulo or item.angulo
+        if 0 <= item.indice < len(para_planejar):
+            alvo = para_planejar[item.indice]
+            alvo.tema = alvo.tema or item.tema
+            alvo.angulo = alvo.angulo or item.angulo
     return grade
 
 

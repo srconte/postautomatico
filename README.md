@@ -1,8 +1,8 @@
 # E10 Post Automático
 
 Sistema que **cria e publica conteúdo todos os dias** para a E10 Educacional.
-Fase 1: **Instagram** (feed, carrossel, stories e reels). A estrutura já está
-pronta para **YouTube Shorts** (fase 2) e **TikTok** (fase 3).
+Fase 1: **Instagram** (feed, carrossel, stories e reels).
+E também posta no **YouTube Shorts** e no **TikTok** (reaproveitando o Reel do dia).
 
 ## Como usar (o jeito fácil) ✨
 
@@ -166,8 +166,18 @@ docker compose logs -f app                                    # acompanha os age
 Rodar local sem Docker: `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && python -m e10post gerar`
 Testes: `pytest`
 
-## Próximas fases
-- **Fase 2 – YouTube Shorts**: reaproveitar o Reel do dia (`platforms/youtube.py`).
-- **Fase 3 – TikTok**: Content Posting API (`platforms/tiktok.py`, exige auditoria do app no TikTok).
-- Ideias: relatório semanal de desempenho (insights do Instagram) para o Estrategista aprender
+## YouTube Shorts e TikTok (só vídeo)
+Painel → **📺 YouTube e TikTok**. Para economizar, os dois postam **o mesmo vídeo do Reel do Instagram**
+do dia (nenhum vídeo extra é criado, nenhuma IA a mais é gasta). Dia sem Reel = eles não postam.
+
+- **YouTube**: crie um projeto no console.cloud.google.com, ative a *YouTube Data API v3*, crie um
+  "ID do cliente OAuth" (Aplicativo da Web) e cole ID + chave no painel → **Conectar YouTube**.
+  Projetos novos sobem vídeos como *privados* até a auditoria gratuita do Google.
+- **TikTok**: app em developers.tiktok.com com *Login Kit* + *Content Posting API* (Direct Post).
+  Exige o painel em HTTPS. Até a auditoria do TikTok, os vídeos saem como *Somente eu*.
+
+O passo a passo completo aparece na própria tela do painel.
+
+## Próximas ideias
+- Relatório semanal de desempenho (insights do Instagram) para o Estrategista aprender
   o que funciona; imagens com fotos reais da E10; legendas/narração nos reels.

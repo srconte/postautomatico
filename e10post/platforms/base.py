@@ -8,6 +8,13 @@ from pathlib import Path
 from ..config import settings
 
 
+def video_de(midias: list[Path]) -> Path:
+    videos = [m for m in midias if m.suffix.lower() == ".mp4"]
+    if not videos:
+        raise ValueError("Esta plataforma só aceita vídeo e o post não tem MP4")
+    return videos[0]
+
+
 @dataclass
 class ResultadoPublicacao:
     id_externo: str
@@ -19,7 +26,7 @@ class Plataforma(ABC):
     formatos: tuple[str, ...] = ()
 
     @abstractmethod
-    def publicar(self, formato: str, midias: list[Path], legenda: str) -> ResultadoPublicacao: ...
+    def publicar(self, formato: str, midias: list[Path], legenda: str, titulo: str = "") -> ResultadoPublicacao: ...
 
     @staticmethod
     def url_publica(arquivo: Path) -> str:

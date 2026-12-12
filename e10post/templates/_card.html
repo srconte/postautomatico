@@ -1,6 +1,6 @@
 {% macro card(p) %}
 <div class="card">
-  <div><span class="tag st-{{ p.status }}">{{ p.status|replace('_',' ') }}</span><span class="tag">{{ p.formato }}</span><span class="tag">{{ p.agendado_para[8:10] }}/{{ p.agendado_para[5:7] }} {{ p.agendado_para[11:16] }}</span></div>
+  <div><span class="tag st-{{ p.status }}">{{ p.status|replace('_',' ') }}</span>{% if p.plataforma != 'instagram' %}<span class="tag" style="background:#1b2430;color:#fff">{{ {'youtube':'YouTube','tiktok':'TikTok'}.get(p.plataforma, p.plataforma) }}</span>{% endif %}<span class="tag">{{ 'vídeo' if p.plataforma != 'instagram' else p.formato }}</span><span class="tag">{{ p.agendado_para[8:10] }}/{{ p.agendado_para[5:7] }} {{ p.agendado_para[11:16] }}</span></div>
   <h3 style="margin:6px 0 10px">{{ p.titulo }}</h3>
   {% set video = videos_de(p) %}{% set imgs = imagens_de(p) %}
   {% if video %}<video src="/midia/{{ video[0] }}" controls preload="metadata"></video>
