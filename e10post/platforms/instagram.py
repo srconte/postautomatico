@@ -142,6 +142,8 @@ def descobrir_conta(token: str, http: httpx.Client | None = None) -> dict:
                 return {"ig_user_id": str(ig_id), "ig_username": u.json()["username"], "ig_api_base": BASE_FACEBOOK,
                         "ig_token": token, "permanente": permanente}
         nomes = ", ".join(p.get("name", "?") for p in r.json().get("data", [])) or "nenhuma"
+        if _diagnostico:
+            nomes += f"; tipo do token: {_diagnostico.get('tipo')}; permissões: {_diagnostico.get('permissões')}"
         raise ErroInstagram("Token aceito, mas nenhuma Página do Facebook liberada tem um Instagram Profissional ligado "
                             f"(Páginas liberadas: {nomes}). Ligue o Instagram da E10 à Página da E10 "
                             "(Página → Configurações → Contas vinculadas → Instagram) e gere o token de novo.")
@@ -152,12 +154,21 @@ def descobrir_conta(token: str, http: httpx.Client | None = None) -> dict:
     raise ErroInstagram(f"Token não aceito pela Meta: {msg}")
 
 
+_diagnostico: dict = {}
+
+
 def _instagrams_liberados(token: str, http: httpx.Client) -> list[str]:
     """IDs de Instagram que o token pode usar, segundo a própria Meta (debug_token e portfólios)."""
     ids: list[str] = []
-    d = http.get(f"{BASE_FACEBOOK}/debug_token", params={"input_token": token, "access_token": token})
+    s = settings()
+    chave_app = f"{s.meta_app_id}|{s.meta_app_secret}" if s.meta_app_id and s.meta_app_secret else token
+    d = http.get(f"{BASE_FACEBOOK}/debug_token", params={"input_token": token, "access_token": chave_app})
+    _diagnostico.clear()
     if d.status_code == 200:
-        for esc in d.json().get("data", {}).get("granular_scopes", []):
+        dados = d.json().get("data", {})
+        _diagnostico["permissões"] = ", ".join(dados.get("scopes", [])) or "nenhuma"
+        _diagnostico["tipo"] = dados.get("type", "?")
+        for esc in dados.get("granular_scopes", []):
             if esc.get("scope", "").startswith("instagram"):
                 ids += [str(i) for i in esc.get("target_ids", []) if str(i) not in ids]
     b = http.get(f"{BASE_FACEBOOK}/me/businesses",
