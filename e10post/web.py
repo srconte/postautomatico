@@ -216,7 +216,13 @@ async def salvar_post(request: Request, pid: int, _=Depends(autenticar)):
         em_segundo_plano(f"IA refazendo o post #{pid}", refazer_com_ia, p, form.get("instrucao", ""))
         return voltar(f"/post/{pid}", "A IA está criando uma nova versão. Atualize a página em ~1 minuto.")
     titulos, textos = form.getlist("slide_titulo"), form.getlist("slide_texto")
-    slides = [{"titulo": t.strip(), "texto": x.strip()} for t, x in zip(titulos, textos) if t.strip()]
+    falas = form.getlist("slide_fala") + [""] * len(titulos)
+    antigos = p.conteudo.get("slides", [])
+    slides = []
+    for i, (t, x) in enumerate(zip(titulos, textos)):
+        if t.strip():
+            busca = antigos[i].get("busca_imagem", "") if i < len(antigos) else ""
+            slides.append({"titulo": t.strip(), "texto": x.strip(), "fala": str(falas[i]).strip(), "busca_imagem": busca})
     if not slides:
         return voltar(f"/post/{pid}", "Precisa ter pelo menos um texto.")
     p.conteudo["slides"] = slides
@@ -263,7 +269,19 @@ def gerar(dia: str = Form(...), _=Depends(autenticar)):
 # ======================================================================
 @app.get("/tendencias", response_class=HTMLResponse)
 def tendencias(request: Request, _=Depends(autenticar)):
-    return render(request, "tendencias.html", "tendencias", "Tendências", itens=db.listar_tendencias(), agenda=agenda())
+    from .agents import analista
+    d = analista.dados()
+    return render(request, "tendencias.html", "tendencias", "Tendências", itens=db.listar_tendencias(), agenda=agenda(),
+                  campeoes=d["posts"][:9], analisado_em=d.get("atualizado_em", ""))
+
+
+@app.post("/desempenho")
+def atualizar_desempenho(_=Depends(autenticar)):
+    from .agents import analista
+    if not (settings().ig_user_id and settings().ig_token):
+        return voltar("/tendencias", "Conecte o Instagram primeiro (Configurações).")
+    em_segundo_plano("Analista lendo o desempenho dos posts do Instagram", analista.atualizar)
+    return voltar("/tendencias", "Lendo likes e visualizações dos seus posts… atualize em 1 minuto.")
 
 
 @app.post("/tendencias")

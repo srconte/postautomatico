@@ -30,13 +30,19 @@ class Tendencia(BaseModel):
     autor: str = ""
     por_que_viralizou: str
     ideia_e10: str = Field(description="Como a E10 pode recriar esse assunto com conteúdo próprio")
+    engajamento: str = Field(default="", description="Números encontrados (ex.: '2,3 mi views, 180 mil likes'); "
+                             "vazio se não souber")
+    views: int = Field(default=0, description="Visualizações aproximadas em número inteiro (0 se não souber)")
+    formato_viral: str = Field(default="", description="A ESTRUTURA que fez sucesso, para reaproveitar: tipo de gancho "
+                               "(pergunta, polêmica, número...), formato (lista, antes/depois, POV, bastidor, erro comum), "
+                               "ritmo dos cortes, estilo visual e de texto na tela")
 
 
 class ListaTendencias(BaseModel):
     tendencias: list[Tendencia]
 
 
-def cacar(quantidade: int = 5) -> list[Tendencia]:
+def cacar(quantidade: int = 6) -> list[Tendencia]:
     if not settings().tem_claude:
         log.warning("Caçador de tendências precisa da ANTHROPIC_API_KEY.")
         return []
@@ -46,9 +52,12 @@ def cacar(quantidade: int = 5) -> list[Tendencia]:
         "5G, Wi-Fi, atendimento ao cliente e vendas de internet, de preferência no Brasil.\n\n" + contexto_marca()
     )
     pedido = (
-        f"Encontre {quantidade} vídeos/assuntos virais recentes. Para cada um: título, link, plataforma, "
-        "autor, por que viralizou e uma ideia de como a E10 pode criar um Reel PRÓPRIO inspirado nele "
-        "(com dica de vendas/atendimento). Evite tragédias, polêmicas políticas e ataques a empresas."
+        f"Encontre {quantidade} vídeos/assuntos virais recentes. PRIORIZE o que tem números altos COMPROVADOS "
+        "(muitas visualizações, likes, compartilhamentos) e informe esses números. Para cada um: título, link, plataforma, "
+        "autor, por que viralizou, qual a ESTRUTURA/formato que fez sucesso (gancho, ritmo, estilo visual) "
+        "e uma ideia de como a E10 pode criar um conteúdo PRÓPRIO inspirado nele (Reel, carrossel ou post). "
+        "Inclua também formatos de vídeo/post em alta entre perfis de vendas e negócios no Instagram. "
+        "Evite tragédias, polêmicas políticas e ataques a empresas."
     )
     relatorio = pesquisar_web(sistema, pedido)
     lista = gerar_estruturado(

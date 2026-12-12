@@ -8,7 +8,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from . import db
-from .agents import cacador, publicador
+from .agents import analista, cacador, publicador
 from .config import agenda, settings
 from .orquestrador import amanha, gerar_dia
 
@@ -33,7 +33,7 @@ _sched: BackgroundScheduler | None = None
 def _programar_horarios(sched: BackgroundScheduler) -> None:
     ag = agenda()
     h, m = _hm(ag.get("hora_tendencias", "19:00"))
-    sched.add_job(lambda: _seguro("tendencias", cacador.cacar), CronTrigger(hour=h, minute=m, timezone=settings().fuso),
+    sched.add_job(lambda: (_seguro("desempenho", analista.atualizar), _seguro("tendencias", cacador.cacar)), CronTrigger(hour=h, minute=m, timezone=settings().fuso),
                   id="tendencias", replace_existing=True)
 
     h, m = _hm(ag.get("hora_geracao", "20:00"))

@@ -88,6 +88,11 @@ def conexao() -> Iterator[sqlite3.Connection]:
     con.row_factory = sqlite3.Row
     try:
         con.executescript(SCHEMA)
+        colunas = {r[1] for r in con.execute("PRAGMA table_info(tendencias)")}
+        for col, tipo in (("formato_viral", "TEXT DEFAULT ''"), ("engajamento", "TEXT DEFAULT ''"),
+                          ("views", "INTEGER DEFAULT 0")):
+            if col not in colunas:  # bancos antigos
+                con.execute(f"ALTER TABLE tendencias ADD COLUMN {col} {tipo}")
         yield con
         con.commit()
     finally:
@@ -158,9 +163,11 @@ def salvar_tendencia(t: dict) -> bool:
     with conexao() as con:
         try:
             con.execute(
-                "INSERT INTO tendencias (titulo,url,plataforma,autor,por_que_viralizou,ideia_e10,encontrada_em) VALUES (?,?,?,?,?,?,?)",
-                (t["titulo"], t["url"], t.get("plataforma", ""), t.get("autor", ""),
-                 t.get("por_que_viralizou", ""), t.get("ideia_e10", ""), datetime.now(settings().fuso).isoformat()),
+                "INSERT INTO tendencias (titulo,url,plataforma,autor,por_que_viralizou,ideia_e10,formato_viral,"
+                "engajamento,views,encontrada_em) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (t["titulo"], t["url"], t.get("plataforma", ""), t.get("autor", ""), t.get("por_que_viralizou", ""),
+                 t.get("ideia_e10", ""), t.get("formato_viral", ""), t.get("engajamento", ""), int(t.get("views") or 0),
+                 datetime.now(settings().fuso).isoformat()),
             )
             return True
         except sqlite3.IntegrityError:
@@ -173,6 +180,20 @@ def proxima_tendencia() -> dict | None:
         if r:
             con.execute("UPDATE tendencias SET usada=1 WHERE id=?", (r["id"],))
         return dict(r) if r else None
+
+
+def tendencias_recentes(dias: int = 14, limite: int = 10) -> list[dict]:
+    """Radar: o que viralizou nos últimos dias (referência para todos os posts)."""
+    from datetime import timedelta
+    corte = (datetime.now(settings().fuso) - timedelta(days=dias)).isoformat()
+    with conexao() as con:
+        return [dict(r) for r in con.execute(
+            "SELECT * FROM tendencias WHERE encontrada_em >= ? ORDER BY views DESC, usada ASC, id DESC LIMIT ?", (corte, limite))]
+
+
+def marcar_tendencia_usada(tid: int) -> None:
+    with conexao() as con:
+        con.execute("UPDATE tendencias SET usada=1 WHERE id=?", (tid,))
 
 
 def listar_tendencias(limite: int = 50) -> list[dict]:

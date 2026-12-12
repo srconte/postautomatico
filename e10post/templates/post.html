@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% from "_card.html" import card %}
 {% block corpo %}
 <h1>Editar post #{{ p.id }}</h1><p class="sub">{{ p.formato }} · {{ nome_pilar }} · status: {{ p.status|replace('_',' ') }}</p>
+{% if p.conteudo.inspiracao %}<div class="faixa info">🔥 <b>Inspirado numa tendência:</b> {{ p.conteudo.inspiracao }}</div>{% endif %}
 <div class="duas">
 <div>
   <form method="post" class="card">
@@ -11,9 +12,12 @@
       <input type="text" name="slide_titulo" value="{{ sl.titulo }}">
       <label><small>texto de apoio</small></label>
       <input type="text" name="slide_texto" value="{{ sl.texto }}">
+      {% if p.formato=='reel' %}<label><small>🎙️ fala do locutor nesta cena</small></label>
+      <textarea name="slide_fala" rows="2">{{ sl.fala }}</textarea>{% else %}<input type="hidden" name="slide_fala" value="">{% endif %}
     {% endfor %}
     {% if p.formato in ('carrossel','reel') %}<p class="mini">Para adicionar um slide, preencha os campos vazios abaixo.</p>
-      <label>Novo — texto grande</label><input type="text" name="slide_titulo"><label><small>texto de apoio</small></label><input type="text" name="slide_texto">{% endif %}
+      <label>Novo — texto grande</label><input type="text" name="slide_titulo"><label><small>texto de apoio</small></label><input type="text" name="slide_texto">
+      {% if p.formato=='reel' %}<label><small>🎙️ fala do locutor</small></label><textarea name="slide_fala" rows="2"></textarea>{% else %}<input type="hidden" name="slide_fala" value="">{% endif %}{% endif %}
     <label>Legenda</label><textarea name="legenda" style="min-height:160px">{{ p.legenda }}</textarea>
     <label>Hashtags <small>(separadas por espaço)</small></label><input type="text" name="hashtags" value="{{ (p.conteudo.hashtags or [])|join(' ') }}">
     <label>Data e hora da publicação</label><input type="datetime-local" name="quando" value="{{ p.agendado_para[:16] }}">

@@ -1,11 +1,22 @@
 {% extends "base.html" %}
 {% block corpo %}
-<h1>🔥 Tendências de telecom</h1>
-<p class="sub">O Caçador procura vídeos e assuntos virais todo dia às {{ agenda.hora_tendencias }}. Os Reels de “tendência” recriam a ideia com conteúdo próprio da E10.</p>
+<h1>🔥 O que dá certo</h1>
+<p class="sub">Prioridade dos agentes: <b>remodelar o que já provou que funciona</b>, ou seja, os campeões da E10 e os virais com mais views. O resto é conteúdo próprio novo.</p>
+<div class="card" style="margin-bottom:22px"><h3>🏆 Campeões da E10 (seus posts com mais views, likes e comentários)</h3>
+  <form method="post" action="/desempenho"><button class="btn azul">Atualizar desempenho agora</button>
+  {% if analisado_em %}<span class="mini">Última leitura: {{ analisado_em[8:10] }}/{{ analisado_em[5:7] }} às {{ analisado_em[11:16] }} (atualiza sozinho todo dia)</span>{% endif %}</form>
+  {% if campeoes %}<table style="margin-top:10px">
+    <tr><th>#</th><th>Tipo</th><th>👁️ Views</th><th>❤️ Likes</th><th>💬 Coment.</th><th>Legenda</th></tr>
+    {% for c in campeoes %}<tr><td>{{ loop.index }}</td><td>{{ c.tipo }}</td><td>{{ c.views }}</td><td>{{ c.likes }}</td><td>{{ c.comentarios }}</td>
+      <td><a href="{{ c.link }}" target="_blank">{{ c.legenda[:90] }}{{ '…' if c.legenda|length > 90 }}</a></td></tr>{% endfor %}
+  </table>{% else %}<p class="mini">Ainda sem dados. Clique em “Atualizar desempenho agora”.</p>{% endif %}
+</div>
+<h2>Tendências de telecom</h2>
+<p class="sub">O Caçador procura vídeos e assuntos virais todo dia às {{ agenda.hora_tendencias }}. Elas servem de referência para os posts e vídeos novos: o Estrategista usa o assunto e o formato que viralizou, sempre com conteúdo próprio da E10.</p>
 <form method="post" action="/tendencias"><button class="btn azul">Caçar tendências agora</button></form><br>
 <div class="grid">{% for t in itens %}
 <div class="card"><span class="tag">{{ t.plataforma }}</span>{% if t.usada %}<span class="tag st-publicado">já usada</span>{% endif %}
 <h3><a href="{{ t.url }}" target="_blank">{{ t.titulo }}</a></h3>
-<p><b>Por que viralizou:</b> {{ t.por_que_viralizou }}</p><p><b>Ideia para a E10:</b> {{ t.ideia_e10 }}</p></div>
+{% if t.engajamento %}<p><b>📈 Números:</b> {{ t.engajamento }}</p>{% endif %}<p><b>Por que viralizou:</b> {{ t.por_que_viralizou }}</p>{% if t.formato_viral %}<p><b>Formato que funcionou:</b> {{ t.formato_viral }}</p>{% endif %}<p><b>Ideia para a E10:</b> {{ t.ideia_e10 }}</p></div>
 {% else %}<p>Nenhuma tendência ainda.</p>{% endfor %}</div>
 {% endblock %}

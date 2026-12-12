@@ -80,7 +80,8 @@ def produzir(pauta: estrategista.Pauta, dia: date) -> db.Post:
     conteudo, parecer = revisor.revisar(pauta.formato, conteudo)
     post = db.salvar(db.Post(plataforma=pauta.plataforma, formato=pauta.formato, pilar=pauta.pilar,
                              agendado_para=quando, titulo=conteudo.titulo,
-                             conteudo={"tema": pauta.tema, "angulo": pauta.angulo, "referencia": pauta.referencia}))
+                             conteudo={"tema": pauta.tema, "angulo": pauta.angulo, "referencia": pauta.referencia,
+                                       "inspiracao": pauta.inspiracao}))
     _status_pos_revisao(post, parecer)
     return renderizar(post, conteudo)
 
@@ -91,7 +92,7 @@ def refazer_com_ia(post: db.Post, instrucao: str = "") -> db.Post:
     pauta = estrategista.Pauta(plataforma=post.plataforma, formato=post.formato, pilar=post.pilar,
                                horario=post.agendado_para[11:16], tema=c.get("tema", ""),
                                angulo=(c.get("angulo", "") + (f"\nPEDIDO DO GESTOR: {instrucao}" if instrucao else "")),
-                               referencia=c.get("referencia", ""))
+                               referencia=c.get("referencia", ""), inspiracao=c.get("inspiracao", ""))
     conteudo = redator.escrever(pauta)
     conteudo, parecer = revisor.revisar(post.formato, conteudo)
     _status_pos_revisao(post, parecer)

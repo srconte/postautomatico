@@ -157,3 +157,80 @@ def test_personalizacao_pelo_painel():
 
         c.post("/ajustes", auth=A, data={"modo_teste": "on", "ig_user_id": "999"})
         assert settings().ig_user_id == "999" and settings().modo_teste and not settings().aprovacao_manual
+
+
+def test_estrategista_usa_radar_de_tendencias(monkeypatch):
+    import dataclasses
+    from e10post import db
+    from e10post.agents import estrategista, redator
+    from e10post.config import settings
+    db.salvar_tendencia({"titulo": "Técnico mostra erro na instalação", "url": "https://ex.com/viral1",
+                         "plataforma": "tiktok", "por_que_viralizou": "humor", "ideia_e10": "erros na venda",
+                         "formato_viral": "POV + lista de 3 erros"})
+    tid = next(t["id"] for t in db.tendencias_recentes() if t["url"] == "https://ex.com/viral1")
+    real = dataclasses.replace(settings(), anthropic_api_key="x")
+    monkeypatch.setattr(estrategista, "settings", lambda: real)
+    pedidos = []
+
+    def falso(sistema, pedido, formato, esforco="medium"):
+        pedidos.append(pedido)
+        return estrategista.PlanoDoDia(itens=[estrategista.TemaEscolhido(indice=0, tema="3 erros", angulo="POV",
+                                                                         tendencia_id=tid)])
+    monkeypatch.setattr(estrategista, "gerar_estruturado", falso)
+    grade = estrategista.planejar(date(2030, 4, 2))
+    assert "POV + lista de 3 erros" in pedidos[0] and f"[id {tid}]" in pedidos[0]
+    alvo = [p for p in grade if not p.reaproveitar][0]
+    assert "POV + lista de 3 erros" in alvo.inspiracao and alvo.referencia == "https://ex.com/viral1"
+
+    capturado = []
+    monkeypatch.setattr(redator, "settings", lambda: real)
+    monkeypatch.setattr(redator, "gerar_estruturado", lambda s, p, f, esforco="": capturado.append(p) or
+                        redator.Conteudo(titulo="t", slides=[redator.Slide(titulo="a")], legenda="l", hashtags=[]))
+    redator.escrever(alvo)
+    assert "ESTRUTURA" in capturado[0] and "POV + lista de 3 erros" in capturado[0]
+
+
+def test_editar_reel_mantem_fala():
+    from fastapi.testclient import TestClient
+    from e10post.web import app
+    p = next(x for x in gerar_dia(date(2030, 4, 3), incluir_passados=True) if x.formato == "reel")
+    with TestClient(app) as c:
+        n = len(p.conteudo["slides"])
+        c.post(f"/post/{p.id}", auth=("admin", "teste"), data={
+            "acao": "salvar", "slide_titulo": [f"T{i}" for i in range(n)], "slide_texto": ["x"] * n,
+            "slide_fala": [f"fala {i}" for i in range(n)], "legenda": "l", "hashtags": ""})
+    from e10post import db
+    novo = db.buscar(p.id)
+    assert [s["fala"] for s in novo.conteudo["slides"]] == [f"fala {i}" for i in range(n)]
+
+
+def test_analista_ranqueia_e_estrategista_remodela_campeao(monkeypatch):
+    from e10post import config as cfg
+    from e10post.agents import analista
+    cfg.salvar_ajustes({"ig_user_id": "1784", "ig_token": "tok", "ig_api_base": "https://graph.facebook.com/v23.0"})
+
+    def r(req):
+        if req.url.path.endswith("/1784/media"):
+            return httpx.Response(200, json={"data": [
+                {"id": "m1", "caption": "Dica fraca", "media_type": "IMAGE", "like_count": 3, "comments_count": 0},
+                {"id": "m2", "caption": "3 erros que matam a venda de fibra", "media_type": "VIDEO",
+                 "media_product_type": "REELS", "like_count": 400, "comments_count": 35, "permalink": "https://ig/m2"}]})
+        if req.url.path.endswith("/m2/insights"):
+            return httpx.Response(200, json={"data": [{"name": "views", "values": [{"value": 52000}]}]})
+        return httpx.Response(400, json={"error": {"message": "sem insights"}})
+    itens = analista.atualizar(httpx.Client(transport=httpx.MockTransport(r)))
+    assert [i["id"] for i in itens] == ["m2", "m1"] and itens[0]["views"] == 52000
+    assert analista.campeoes()[0]["legenda"].startswith("3 erros")
+
+    real = dataclasses.replace(settings(), anthropic_api_key="x")
+    monkeypatch.setattr(estrategista, "settings", lambda: real)
+    pedidos = []
+
+    def falso(sistema, pedido, formato, esforco="medium"):
+        pedidos.append(pedido)
+        return estrategista.PlanoDoDia(itens=[estrategista.TemaEscolhido(indice=0, tema="t", angulo="a", campeao="c1")])
+    monkeypatch.setattr(estrategista, "gerar_estruturado", falso)
+    grade = estrategista.planejar(date(2030, 4, 9))
+    assert "CAMPEÕES DA E10" in pedidos[0] and "52000 views" in pedidos[0] and "PRIORIDADE" in pedidos[0]
+    alvo = [p for p in grade if not p.reaproveitar][0]
+    assert alvo.inspiracao.startswith("REMODELAR") and "3 erros" in alvo.inspiracao

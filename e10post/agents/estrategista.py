@@ -22,6 +22,7 @@ class Pauta(BaseModel):
     tema: str = ""          # assunto específico escolhido pelo estrategista
     angulo: str = ""        # abordagem / gancho
     referencia: str = ""    # link de tendência, se houver
+    inspiracao: str = ""    # o que viralizou e por quê (estrutura a seguir, nunca copiar)
     reaproveitar: bool = False  # YouTube/TikTok: usar o Reel do Instagram do mesmo dia
 
 
@@ -29,6 +30,10 @@ class TemaEscolhido(BaseModel):
     indice: int
     tema: str = Field(description="Assunto específico do post, em uma frase")
     angulo: str = Field(description="Gancho/abordagem para prender atenção")
+    campeao: str = Field(default="", description="código do post CAMPEÃO da própria E10 que este post remodela "
+                         "(ex.: 'C2'; vazio = nenhum)")
+    tendencia_id: int = Field(default=0, description="id da tendência do RADAR usada como referência de formato/gancho "
+                              "(0 = nenhuma)")
 
 
 class PlanoDoDia(BaseModel):
@@ -79,6 +84,7 @@ def planejar(dia: date) -> list[Pauta]:
                 p.tema = t["titulo"]
                 p.angulo = t.get("ideia_e10", "")
                 p.referencia = t["url"]
+                p.inspiracao = _inspiracao(t)
             else:
                 p.pilar = "dica_vendas_video"  # sem tendência nova: troca por dica
 
@@ -92,6 +98,17 @@ def planejar(dia: date) -> list[Pauta]:
         for i, p in enumerate(para_planejar)
     )
     recentes = "\n".join(f"- {t}" for t in db.historico_titulos()) or "(nenhum ainda)"
+    radar = {t["id"]: t for t in db.tendencias_recentes()}
+    texto_radar = "\n".join(
+        f"[id {t['id']}] {t['titulo']} ({t.get('plataforma', '')}) | por que viralizou: {t.get('por_que_viralizou', '')}"
+        f" | formato: {t.get('formato_viral', '') or '-'} | números: {t.get('engajamento', '') or '?'}"
+        f" | ideia E10: {t.get('ideia_e10', '')}"
+        for t in radar.values()) or "(vazio)"
+    from . import analista
+    campeoes = {f"C{i + 1}": c for i, c in enumerate(analista.campeoes())}
+    texto_campeoes = "\n".join(
+        f"[{k}] {c['tipo']} · {c['views']} views · {c['likes']} likes · {c['comentarios']} comentários | "
+        f"{c['legenda'][:220].replace(chr(10), ' ')}" for k, c in campeoes.items()) or "(ainda sem dados)"
     sistema = (
         "Você é o Estrategista de conteúdo da E10 Educacional no Instagram. "
         "Escolhe assuntos específicos, úteis e variados para o público da marca.\n\n" + contexto_marca()
@@ -100,7 +117,16 @@ def planejar(dia: date) -> list[Pauta]:
         f"Data: {dia.strftime('%A, %d/%m/%Y')}.\n"
         f"Posts de hoje:\n{lista}\n\n"
         f"Assuntos já usados recentemente (NÃO repita):\n{recentes}\n\n"
+        f"CAMPEÕES DA E10 (posts da própria conta que mais deram certo):\n{texto_campeoes}\n\n"
+        f"RADAR DE TENDÊNCIAS (o que está viralizando agora, ordenado por visualizações):\n{texto_radar}\n\n"
+        "PRIORIDADE: remodelar o que JÁ PROVOU que funciona (mais views e likes). Em pelo menos metade dos posts "
+        "do dia, use um CAMPEÃO da E10 (informe o código em 'campeao': mesmo assunto/gancho/formato com roupagem "
+        "e ângulo novos, sem repetir igual) ou uma tendência do radar (informe 'tendencia_id'). O restante pode ser "
+        "conteúdo próprio novo.\n"
         "Para cada post (use o mesmo índice), defina um tema específico e um ângulo/gancho. "
+        "Use o radar como referência sempre que combinar com o tipo do post (principalmente Reels e carrosséis): "
+        "aproveite o ASSUNTO quente e/ou o FORMATO que viralizou, adaptado à E10, e informe o tendencia_id. "
+        "Nunca copie o conteúdo de terceiros. "
         "Os stories do dia devem conversar entre si; considere datas comemorativas e o dia da semana."
     )
     plano = gerar_estruturado(sistema, pedido, PlanoDoDia, esforco="medium")
@@ -109,7 +135,24 @@ def planejar(dia: date) -> list[Pauta]:
             alvo = para_planejar[item.indice]
             alvo.tema = alvo.tema or item.tema
             alvo.angulo = alvo.angulo or item.angulo
+            c = campeoes.get((item.campeao or "").strip().upper())
+            if c and not alvo.inspiracao:
+                alvo.inspiracao = (f"REMODELAR um post da própria E10 que deu muito certo ({c['views']} views, "
+                                   f"{c['likes']} likes, {c['comentarios']} comentários, {c['tipo']}): "
+                                   f"\"{c['legenda'][:300]}\". Mantenha o que funcionou (assunto, gancho, formato) "
+                                   "com roupagem, exemplos e ângulo novos; não repita o texto.")
+                alvo.referencia = alvo.referencia or c.get("link", "")
+            t = radar.get(item.tendencia_id)
+            if t and not alvo.inspiracao:
+                alvo.inspiracao = _inspiracao(t)
+                alvo.referencia = alvo.referencia or t["url"]
     return grade
+
+
+def _inspiracao(t: dict) -> str:
+    return (f"{t['titulo']} ({t.get('plataforma', '')}, {t['url']}). Por que viralizou: {t.get('por_que_viralizou', '')}. "
+            f"Números: {t.get('engajamento', '') or 'não informados'}. "
+            f"Formato que funcionou: {t.get('formato_viral', '') or 'não informado'}. Ideia para a E10: {t.get('ideia_e10', '')}")
 
 
 def horario_para_iso(dia: date, hhmm: str) -> str:

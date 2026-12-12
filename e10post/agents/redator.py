@@ -61,7 +61,11 @@ def escrever(p: Pauta) -> Conteudo:
     pedido = (
         f"Formato: {p.formato}\nTipo de conteúdo: {descricao_pilar(p.pilar)}\n"
         f"Tema: {p.tema or '(escolha você)'}\nÂngulo/gancho: {p.angulo or '(escolha você)'}\n"
-        + (f"Referência viral (use só como inspiração, recrie com o olhar da E10): {p.referencia}\n" if p.referencia else "")
+        + (f"REFERÊNCIA QUE ESTÁ VIRALIZANDO: {p.inspiracao}\n"
+           "Siga a ESTRUTURA que deu certo (tipo de gancho, ritmo, formato, estilo do texto na tela e das imagens), "
+           "mas com conteúdo 100% autoral da E10. Nunca copie frases, roteiro ou imagens do original.\n"
+           if p.inspiracao else
+           (f"Referência viral (use só como inspiração, recrie com o olhar da E10): {p.referencia}\n" if p.referencia else ""))
         + f"Regras do formato: {REGRAS_FORMATO[p.formato]}\n"
         + (f"Direção de imagem da marca (para o campo busca_imagem): {m.get('visual', {}).get('direcao_de_imagem', '')}\n"
            if m.get("visual", {}).get("usar_fotos") or m.get("visual", {}).get("usar_videos") else "")
