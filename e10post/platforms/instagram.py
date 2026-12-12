@@ -135,6 +135,12 @@ def descobrir_conta(token: str, http: httpx.Client | None = None) -> dict:
                 return {"ig_user_id": str(ig["id"]), "ig_username": ig.get("username", ""),
                         "ig_api_base": BASE_FACEBOOK, "ig_token": pagina.get("access_token") or token,
                         "permanente": permanente}
+        # Login do Facebook para Empresas: o Instagram pode ter sido liberado direto, sem Página
+        for ig_id in _instagrams_liberados(token, http):
+            u = http.get(f"{BASE_FACEBOOK}/{ig_id}", params={"fields": "id,username", "access_token": token})
+            if u.status_code == 200 and "username" in u.json():
+                return {"ig_user_id": str(ig_id), "ig_username": u.json()["username"], "ig_api_base": BASE_FACEBOOK,
+                        "ig_token": token, "permanente": permanente}
         nomes = ", ".join(p.get("name", "?") for p in r.json().get("data", [])) or "nenhuma"
         raise ErroInstagram("Token aceito, mas nenhuma Página do Facebook liberada tem um Instagram Profissional ligado "
                             f"(Páginas liberadas: {nomes}). Ligue o Instagram da E10 à Página da E10 "
@@ -144,6 +150,24 @@ def descobrir_conta(token: str, http: httpx.Client | None = None) -> dict:
     except Exception:
         msg = r.text
     raise ErroInstagram(f"Token não aceito pela Meta: {msg}")
+
+
+def _instagrams_liberados(token: str, http: httpx.Client) -> list[str]:
+    """IDs de Instagram que o token pode usar, segundo a própria Meta (debug_token e portfólios)."""
+    ids: list[str] = []
+    d = http.get(f"{BASE_FACEBOOK}/debug_token", params={"input_token": token, "access_token": token})
+    if d.status_code == 200:
+        for esc in d.json().get("data", {}).get("granular_scopes", []):
+            if esc.get("scope", "").startswith("instagram"):
+                ids += [str(i) for i in esc.get("target_ids", []) if str(i) not in ids]
+    b = http.get(f"{BASE_FACEBOOK}/me/businesses",
+                 params={"fields": "instagram_business_accounts{id,username}", "access_token": token})
+    if b.status_code == 200:
+        for neg in b.json().get("data", []):
+            for ig in neg.get("instagram_business_accounts", {}).get("data", []):
+                if str(ig["id"]) not in ids:
+                    ids.append(str(ig["id"]))
+    return ids
 
 
 def renovar_token(token: str, http: httpx.Client | None = None) -> str | None:

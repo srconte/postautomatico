@@ -55,12 +55,34 @@ def test_token_eaa_sem_instagram_ligado_explica():
     def r(req):
         if req.url.host == "graph.instagram.com":
             return httpx.Response(400, json={"error": {"message": "Invalid OAuth"}})
-        return httpx.Response(200, json={"data": [{"name": "Eduardo Conte"}]})
+        if req.url.path.endswith("/me/accounts") or req.url.path.endswith("/me/businesses"):
+            return httpx.Response(200, json={"data": [{"name": "Eduardo Conte"}]})
+        return httpx.Response(400, json={"error": {"message": "x"}})
     try:
         instagram.descobrir_conta("EAAx", _cliente(r))
         assert False
     except instagram.ErroInstagram as e:
         assert "Eduardo Conte" in str(e) and "Contas vinculadas" in str(e)
+
+
+def test_token_do_login_empresas_sem_pagina():
+    def r(req):
+        p = req.url.path
+        if req.url.host == "graph.instagram.com":
+            return httpx.Response(400, json={"error": {"message": "Invalid OAuth"}})
+        if p.endswith("/me/accounts"):
+            return httpx.Response(200, json={"data": []})
+        if p.endswith("/debug_token"):
+            return httpx.Response(200, json={"data": {"granular_scopes": [
+                {"scope": "business_management", "target_ids": ["9"]},
+                {"scope": "instagram_content_publish", "target_ids": ["1784"]}]}})
+        if p.endswith("/me/businesses"):
+            return httpx.Response(200, json={"data": []})
+        if p.endswith("/1784"):
+            return httpx.Response(200, json={"id": "1784", "username": "e10educacional"})
+        return httpx.Response(400, json={"error": {"message": "x"}})
+    c = instagram.descobrir_conta("EAAx", _cliente(r))
+    assert c["ig_user_id"] == "1784" and c["ig_username"] == "e10educacional" and c["ig_token"] == "EAAx"
 
 
 def test_token_invalido_da_erro_claro():
