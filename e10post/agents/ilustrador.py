@@ -18,6 +18,7 @@ from pathlib import Path
 import httpx
 from PIL import Image
 
+from .. import uso
 from ..config import marca, settings
 
 log = logging.getLogger(__name__)
@@ -102,12 +103,13 @@ def gerar(cena: str, estilo_arte: str, http: httpx.Client | None = None) -> Path
         log.info("Ilustrador: limite diário de imagens atingido; usando banco de fotos")
         return None
     http = http or httpx.Client(timeout=180)
+    modelo, qualidade = s.imagens_ia_modelo or "gpt-image-1-mini", s.imagens_ia_qualidade or "medium"
     try:
         r = http.post(URL, headers={"Authorization": f"Bearer {s.openai_api_key}"}, json={
-            "model": s.imagens_ia_modelo or "gpt-image-1-mini", "prompt": prompt, "n": 1,
-            "size": "1024x1536", "quality": s.imagens_ia_qualidade or "medium"})
+            "model": modelo, "prompt": prompt, "n": 1, "size": "1024x1536", "quality": qualidade})
         if r.status_code >= 400:
             log.warning("OpenAI recusou a imagem: %s", r.text[:400])
+            uso.registrar("openai", modelo, "imagem", ok=False, erro=f"{r.status_code}: {r.text[:300]}")
             return None
         dado = r.json()["data"][0]
         if dado.get("b64_json"):
@@ -116,10 +118,12 @@ def gerar(cena: str, estilo_arte: str, http: httpx.Client | None = None) -> Path
             bruto = http.get(dado["url"]).content
         Image.open(io.BytesIO(bruto)).convert("RGB").save(destino, "JPEG", quality=92)
         _contar()
+        uso.registrar("openai", modelo, "imagem", custo=uso.custo_imagem(modelo, qualidade))
         log.info("Ilustrador: imagem criada (%s)", estilo_arte.split(",")[0])
         return destino
     except Exception as e:  # noqa: BLE001
         log.warning("Ilustrador falhou: %s", e)
+        uso.registrar("openai", modelo, "imagem", ok=False, erro=str(e))
         return None
 
 
@@ -131,7 +135,9 @@ def testar() -> tuple[bool, str]:
     r = httpx.post(URL, timeout=180, headers={"Authorization": f"Bearer {s.openai_api_key}"}, json={
         "model": s.imagens_ia_modelo or "gpt-image-1-mini", "n": 1, "size": "1024x1536", "quality": "low",
         "prompt": montar_prompt("A confident Brazilian salesperson with a headset smiling at a customer", random.choice(ESTILOS_ARTE))})
+    modelo = s.imagens_ia_modelo or "gpt-image-1-mini"
     if r.status_code >= 400:
+        uso.registrar("openai", modelo, "teste", ok=False, erro=f"{r.status_code}: {r.text[:300]}")
         try:
             return False, r.json().get("error", {}).get("message", r.text[:300])
         except ValueError:
@@ -141,4 +147,5 @@ def testar() -> tuple[bool, str]:
     destino = s.dir_dados / "previa" / "imagem_ia_teste.jpg"
     destino.parent.mkdir(parents=True, exist_ok=True)
     Image.open(io.BytesIO(bruto)).convert("RGB").save(destino, "JPEG", quality=90)
+    uso.registrar("openai", modelo, "teste", custo=uso.custo_imagem(modelo, "low"))
     return True, "Imagem de teste criada."

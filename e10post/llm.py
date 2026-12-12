@@ -9,6 +9,7 @@ import anthropic
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from . import uso
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -79,7 +80,7 @@ def _partes_gemini(pedido: str | list) -> list[dict]:
 
 
 def gemini(sistema: str, pedido: str | list, json_mode: bool = False, buscar: bool = False,
-           http: httpx.Client | None = None) -> str:
+           http: httpx.Client | None = None, tarefa: str = "") -> str:
     s = settings()
     corpo: dict = {"system_instruction": {"parts": [{"text": sistema}]},
                    "contents": [{"role": "user", "parts": _partes_gemini(pedido)}]}
@@ -108,16 +109,19 @@ def gemini(sistema: str, pedido: str | list, json_mode: bool = False, buscar: bo
             texto += "\n\nFONTES:\n" + "\n".join(f"- {f.get('title', '')}: {f['uri']}" for f in fontes)
     u = dados.get("usageMetadata", {})
     log.info("IA gemini: entrada %s saída %s", u.get("promptTokenCount"), u.get("candidatesTokenCount"))
+    uso.registrar("gemini", s.gemini_modelo or "gemini-2.5-flash", tarefa or ("pesquisa" if buscar else "texto"),
+                  entrada=u.get("promptTokenCount") or 0, saida=u.get("candidatesTokenCount") or 0,
+                  buscas=1 if buscar else 0)  # plano grátis: custo zero
     return texto
 
 
-def _gemini_estruturado(sistema: str, pedido: str | list, formato: type[T]) -> T:
+def _gemini_estruturado(sistema: str, pedido: str | list, formato: type[T], tarefa: str = "") -> T:
     schema = json.dumps(formato.model_json_schema(), ensure_ascii=False)
     instr = (f"\n\nResponda SOMENTE com um JSON válido que siga exatamente este JSON Schema "
              f"(sem comentários, sem markdown):\n{schema}")
     ultimo_erro: Exception | None = None
     for _ in range(2):
-        bruto = gemini(sistema + instr, pedido, json_mode=True).strip()
+        bruto = gemini(sistema + instr, pedido, json_mode=True, tarefa=tarefa).strip()
         bruto = bruto.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         try:
             return formato.model_validate_json(bruto)
@@ -155,15 +159,49 @@ def cliente() -> anthropic.Anthropic:
 def gerar_estruturado(sistema: str, pedido: str | list, formato: type[T], esforco: str = "",
                       tarefa: str = "leve") -> T:
     """Uma chamada à IA que devolve um objeto Pydantic validado (Gemini ou Claude, conforme Configurações)."""
+    reserva = False
     if provedor(tarefa) == "gemini":
         try:
-            return _gemini_estruturado(sistema, pedido, formato)
+            resultado = _gemini_estruturado(sistema, pedido, formato, tarefa)
+            uso.ultimo_texto = "Gemini"
+            return resultado
         except Exception as e:  # noqa: BLE001
+            uso.registrar("gemini", settings().gemini_modelo, tarefa, ok=False, erro=str(e))
             if not settings().anthropic_api_key:
                 raise
+            reserva = True
             log.warning("Gemini falhou (%s); usando o Claude de reserva", e)
     modelo, esforco_padrao = modelo_para(tarefa)
-    resp = cliente().beta.messages.parse(
+    try:
+        resp = _claude_parse(modelo, sistema, pedido, formato, esforco, esforco_padrao)
+    except Exception as e:
+        uso.registrar("claude", modelo, tarefa, ok=False, erro=str(e), reserva=reserva)
+        raise
+    _registrar_claude(resp, modelo, tarefa, reserva)
+    if resp.stop_reason == "refusal":
+        raise ErroLLM(f"Claude recusou o pedido: {resp.stop_details}")
+    if resp.stop_reason == "max_tokens" or resp.parsed_output is None:
+        raise ErroLLM(f"Resposta incompleta (stop_reason={resp.stop_reason})")
+    uso.ultimo_texto = "Claude " + uso._familia(modelo).capitalize()
+    return resp.parsed_output
+
+
+def _registrar_claude(resp, modelo: str, tarefa: str, reserva: bool = False, buscas: int = 0) -> None:
+    u = resp.usage
+    leitura = getattr(u, "cache_read_input_tokens", 0) or 0
+    escrita = getattr(u, "cache_creation_input_tokens", 0) or 0
+    stu = getattr(u, "server_tool_use", None)
+    buscas = buscas or (getattr(stu, "web_search_requests", 0) or 0 if stu else 0)
+    log.info("IA %s/%s: entrada %s (cache %s) saída %s", tarefa, modelo, u.input_tokens, leitura, u.output_tokens)
+    ok = resp.stop_reason not in ("refusal", "max_tokens")
+    uso.registrar("claude", modelo, tarefa, entrada=u.input_tokens, saida=u.output_tokens, cache_leitura=leitura,
+                  cache_escrita=escrita, buscas=buscas,
+                  custo=uso.custo_claude(modelo, u.input_tokens, u.output_tokens, leitura, escrita, buscas),
+                  ok=ok, erro="" if ok else f"parou: {resp.stop_reason}", reserva=reserva)
+
+
+def _claude_parse(modelo, sistema, pedido, formato, esforco, esforco_padrao):
+    return cliente().beta.messages.parse(
         model=modelo,
         max_tokens=16000,
         **_extras(modelo),
@@ -173,26 +211,31 @@ def gerar_estruturado(sistema: str, pedido: str | list, formato: type[T], esforc
         output_format=formato,
         output_config={"effort": esforco_padrao if settings().modo_ia != "maximo" else (esforco or esforco_padrao)},
     )
-    u = resp.usage
-    log.info("IA %s/%s: entrada %s (cache %s) saída %s", tarefa, modelo, u.input_tokens,
-             getattr(u, "cache_read_input_tokens", 0), u.output_tokens)
-    if resp.stop_reason == "refusal":
-        raise ErroLLM(f"Claude recusou o pedido: {resp.stop_details}")
-    if resp.stop_reason == "max_tokens" or resp.parsed_output is None:
-        raise ErroLLM(f"Resposta incompleta (stop_reason={resp.stop_reason})")
-    return resp.parsed_output
 
 
 def pesquisar_web(sistema: str, pedido: str, max_buscas: int = 5, tarefa: str = "pesquisa") -> str:
     """Pesquisa na web e devolve um relatório em texto (Gemini com busca do Google, ou Claude)."""
+    reserva = False
     if provedor(tarefa) == "gemini":
         try:
-            return gemini(sistema, pedido, buscar=True)
+            return gemini(sistema, pedido, buscar=True, tarefa=tarefa)
         except Exception as e:  # noqa: BLE001
+            uso.registrar("gemini", settings().gemini_modelo, tarefa, ok=False, erro=str(e))
             if not settings().anthropic_api_key:
                 raise
+            reserva = True
             log.warning("Pesquisa no Gemini falhou (%s); usando o Claude de reserva", e)
     modelo, esforco = modelo_para(tarefa)
+    try:
+        return _pesquisar_claude(sistema, pedido, max_buscas, tarefa, modelo, esforco, reserva)
+    except ErroLLM:
+        raise
+    except Exception as e:
+        uso.registrar("claude", modelo, tarefa, ok=False, erro=str(e), reserva=reserva)
+        raise
+
+
+def _pesquisar_claude(sistema, pedido, max_buscas, tarefa, modelo, esforco, reserva) -> str:
     mensagens: list = [{"role": "user", "content": pedido}]
     ferramentas = [{"type": "web_search_20260318", "name": "web_search", "max_uses": max_buscas}]
     with cliente().beta.messages.stream(
@@ -205,6 +248,7 @@ def pesquisar_web(sistema: str, pedido: str, max_buscas: int = 5, tarefa: str = 
         output_config={"effort": esforco},
     ) as stream:
         resp = stream.get_final_message()
+    _registrar_claude(resp, modelo, tarefa, reserva)
     # A busca pode pausar turnos longos; continuamos até terminar.
     voltas = 0
     while resp.stop_reason == "pause_turn" and voltas < 5:
@@ -215,6 +259,7 @@ def pesquisar_web(sistema: str, pedido: str, max_buscas: int = 5, tarefa: str = 
             messages=mensagens, output_config={"effort": esforco},
         ) as stream:
             resp = stream.get_final_message()
+        _registrar_claude(resp, modelo, tarefa, reserva)
     if resp.stop_reason == "refusal":
         raise ErroLLM("Claude recusou a pesquisa")
     return "\n".join(b.text for b in resp.content if b.type == "text")

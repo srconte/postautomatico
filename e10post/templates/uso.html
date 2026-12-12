@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% macro usd(v) %}US$ {{ '%.2f'|format(v) if v >= 1 or v == 0 else ('%.3f'|format(v) if v >= 0.001 else '%.5f'|format(v)) }}{% endmacro %}
+{% block corpo %}
+<h1>📊 Uso e qualidade das IAs</h1>
+<p class="sub">Responde 3 perguntas: <b>estão funcionando?</b> · <b>estão gastando pouco?</b> · <b>o conteúdo está bom?</b></p>
+{% set com_erro = u.cartoes|selectattr('cor', 'equalto', 'verm')|list %}
+<div class="card" style="margin-bottom:22px">
+  <h3>{% if com_erro %}⚠️ Atenção: {{ com_erro|map(attribute='nome')|join(', ') }} deu erro na última vez{% else %}✅ Nenhuma IA com erro agora{% endif %}</h3>
+  <p style="font-size:18px;margin:6px 0">💰 Gasto no mês: <b>{{ usd(u.total_mes) }}</b> · hoje: <b>{{ usd(u.total_hoje) }}</b>
+    · previsão para 30 dias: <b>{{ usd(u.previsao_mes) }}</b></p>
+  <p style="margin:6px 0">📝 {{ u.posts_mes }} posts criados no mês · <b>{{ usd(u.custo_por_post) }} por post</b>
+    {% if u.reservas_mes %} · 🛟 o Claude cobriu o Gemini {{ u.reservas_mes }}x{% endif %}</p>
+  <p class="mini">Claude: custo exato pelos tokens que a API informa. OpenAI: estimativa pelo preço por imagem. Gemini e voz grátis: US$ 0. Confira a fatura real nos sites das empresas.</p>
+</div>
+
+<h2>1. Estão funcionando?</h2>
+<div class="grid">{% for c in u.cartoes %}
+<div class="card">
+  <span class="tag {{ c.cor }}">{{ c.estado }}</span>
+  <h3>{{ c.nome }}</h3>
+  <p class="mini">Faz: {{ c.papel }}</p>
+  <p>Chamadas: <b>{{ c.chamadas_hoje }}</b> hoje · <b>{{ c.chamadas_mes }}</b> no mês{% if c.erros_semana %} · ⚠️ {{ c.erros_semana }} erro(s) em 7 dias{% endif %}</p>
+  <p>Custo: <b>{{ usd(c.custo_hoje) }}</b> hoje · <b>{{ usd(c.custo_mes) }}</b> no mês</p>
+  {% if c.tokens_mes %}<p class="mini">{{ '{:,}'.format(c.tokens_mes).replace(',', '.') }} {{ 'caracteres narrados' if c.id == 'voz' else 'tokens' }} no mês{% if c.cache_mes %} ({{ (100 * c.cache_mes / c.tokens_mes)|round|int }}% vieram do cache, que custa 10%){% endif %}</p>{% endif %}
+  {% if c.ultimo_ok %}<p class="mini">Último sucesso: {{ c.ultimo_ok[8:10] }}/{{ c.ultimo_ok[5:7] }} às {{ c.ultimo_ok[11:16] }}</p>{% endif %}
+  {% if c.cor == 'verm' and c.ultimo_erro %}<p class="mini" style="color:#dc3545">Erro: {{ c.ultimo_erro[:220] }}</p>{% endif %}
+  {% if c.id in ('gemini', 'claude') %}<form method="post" action="/ajustes/testar"><input type="hidden" name="qual" value="{{ 'gemini' if c.id == 'gemini' else 'claude' }}"><button class="btn cinza">Testar agora</button></form>{% elif c.id == 'openai' %}<form method="post" action="/ajustes/testar"><input type="hidden" name="qual" value="imagem_ia"><button class="btn cinza">Testar agora</button></form>{% endif %}
+</div>{% endfor %}</div>
+
+<h2>2. Estão gastando pouco?</h2>
+{% if u.dias %}<div class="card"><h3>Últimos 14 dias</h3><table>
+  <tr><th>Dia</th><th>Chamadas</th><th>Erros</th><th>Claude</th><th>OpenAI</th><th>Total</th></tr>
+  {% for d in u.dias|reverse %}<tr><td>{{ d.dia[8:10] }}/{{ d.dia[5:7] }}</td><td>{{ d.chamadas }}</td><td>{{ d.erros or '' }}</td>
+    <td>{{ usd(d.claude) }}</td><td>{{ usd(d.openai) }}</td><td><b>{{ usd(d.total) }}</b></td></tr>{% endfor %}
+</table></div>
+<div class="card" style="margin-top:14px"><h3>Onde foi o dinheiro neste mês</h3><table>
+  <tr><th>IA</th><th>Tarefa</th><th>Modelo</th><th>Chamadas</th><th>Custo</th></tr>
+  {% for g in u.por_tarefa %}<tr><td>{{ g.provedor }}</td><td>{{ g.tarefa }}</td><td>{{ g.modelo }}</td><td>{{ g.chamadas }}</td><td>{{ usd(g.custo) }}</td></tr>{% endfor %}
+</table>
+<p class="mini">Gastando muito? Em <a href="/ajustes">Configurações</a>: “Modo de gasto” = Econômico, qualidade das imagens = baixa ou limite de imagens por dia menor, tendências 1x por semana ou por mês (em Agenda).</p></div>
+{% else %}<p class="mini">Ainda sem registros. Eles começam a aparecer quando o sistema criar os próximos posts.</p>{% endif %}
+
+<h2>3. O conteúdo está bom?</h2>
+<p class="sub">Aprovação = quantos posts o Revisor aprovou sem problema. Views/likes = números reais do Instagram (média por post publicado e medido). Atualize os números em <a href="/tendencias">🔥 O que dá certo</a>.</p>
+{% if u.qualidade %}<div class="card"><table>
+  <tr><th>Grupo</th><th>Posts</th><th>✅ Aprovação do Revisor</th><th>Publicados</th><th>Medidos</th><th>👁️ Views (média)</th><th>❤️ Likes</th><th>💬 Coment.</th></tr>
+  {% for g in u.qualidade %}<tr><td>{{ g.grupo }}</td><td>{{ g.posts }}</td><td>{{ g.taxa_aprovacao }}%</td><td>{{ g.publicados }}</td><td>{{ g.medidos }}</td>
+    <td>{{ g.media_views if g.medidos else '—' }}</td><td>{{ g.media_likes if g.medidos else '—' }}</td><td>{{ g.media_coment if g.medidos else '—' }}</td></tr>{% endfor %}
+</table><p class="mini">Compare as linhas: se “Imagem: criada pela IA” tiver mais views que “banco de fotos”, vale a pena pagar a OpenAI. Se “Texto: Gemini” for tão bem quanto “Texto: Claude”, fique no Gemini grátis.</p></div>
+{% else %}<p class="mini">Ainda sem posts marcados. Os próximos posts já saem marcados com quem escreveu e de onde veio a imagem.</p>{% endif %}
+{% endblock %}

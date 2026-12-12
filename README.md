@@ -172,6 +172,17 @@ Testes: `pytest`
 - **OpenAI (gpt-image)**: cria a imagem exclusiva do feed, dos stories e da capa do carrossel, cada post num estilo diferente.
 Tudo é configurado em Configurações. Sem a chave de uma delas, o sistema usa as outras (ou o banco de fotos).
 
+
+## 📊 Uso e qualidade das IAs
+
+Menu **📊 Uso das IAs** responde 3 perguntas:
+
+1. **Estão funcionando?** Um cartão por IA (Gemini, Claude, OpenAI, voz): verde = última chamada deu certo, vermelho = deu erro (com o motivo), botão "Testar agora". Mostra também quantas vezes o Claude cobriu uma falha do Gemini.
+2. **Estão gastando pouco?** Gasto de hoje, do mês, previsão para 30 dias e custo por post. O custo do Claude é exato (tokens que a API informa); o da OpenAI é estimativa pelo preço por imagem; Gemini grátis e voz grátis = US$ 0.
+3. **O conteúdo está bom?** Cada post fica marcado com quem escreveu o texto e de onde veio a imagem. A tabela compara aprovação do Revisor e views/likes/comentários reais do Instagram por grupo (Texto: Gemini x Claude; Imagem: IA x banco de fotos; estilo de arte).
+
+O Início mostra o gasto do mês.
+
 ## Voz e música dos vídeos
 Cada Reel tem **locução** (o Redator escreve a fala de cada cena) e **música de fundo**.
 - Voz padrão: neural da Microsoft, grátis (Antônio, Francisca, Thalita, Macério). Opcional: ElevenLabs.

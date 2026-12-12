@@ -16,6 +16,7 @@ from pathlib import Path
 
 import httpx
 
+from .. import uso
 from ..config import settings
 
 log = logging.getLogger(__name__)
@@ -80,7 +81,10 @@ def narrar(texto: str, destino: Path) -> Path | None:
         else:
             _edge(texto, destino)
         if destino.exists() and destino.stat().st_size > 1000:
+            uso.registrar("voz", settings().voz_provedor, "locucao", entrada=len(texto))
             return destino
+        uso.registrar("voz", settings().voz_provedor, "locucao", ok=False, erro="áudio vazio")
     except Exception as e:  # noqa: BLE001
         log.warning("Locutor falhou (%s): %s", settings().voz_provedor, e)
+        uso.registrar("voz", settings().voz_provedor, "locucao", ok=False, erro=str(e))
     return None

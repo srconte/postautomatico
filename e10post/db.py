@@ -51,6 +51,24 @@ CREATE TABLE IF NOT EXISTS tendencias (
     usada INTEGER DEFAULT 0,
     encontrada_em TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS uso_ia (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    quando TEXT NOT NULL,
+    provedor TEXT NOT NULL,            -- gemini | claude | openai | voz
+    modelo TEXT DEFAULT '',
+    tarefa TEXT DEFAULT '',
+    entrada INTEGER DEFAULT 0,
+    saida INTEGER DEFAULT 0,
+    cache_leitura INTEGER DEFAULT 0,
+    cache_escrita INTEGER DEFAULT 0,
+    buscas INTEGER DEFAULT 0,
+    custo_usd REAL DEFAULT 0,
+    ok INTEGER DEFAULT 1,
+    erro TEXT DEFAULT '',
+    reserva INTEGER DEFAULT 0          -- 1 = o Claude cobriu uma falha do Gemini
+);
+CREATE INDEX IF NOT EXISTS idx_uso_quando ON uso_ia(quando);
 """
 
 

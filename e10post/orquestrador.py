@@ -8,7 +8,7 @@ import logging
 import shutil
 from datetime import date, datetime, timedelta
 
-from . import db
+from . import db, uso
 from .agents import banco_imagens, designer, editor_video, estrategista, ilustrador, locutor, redator, revisor
 from .config import agenda, marca, settings
 
@@ -63,6 +63,9 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
         qtd = 1 if post.formato == "carrossel" else len(conteudo.slides)
         fotos = [banco_imagens.buscar_foto(_busca(s, i, visual), True, usadas)
                  for i, s in enumerate(conteudo.slides[:qtd])]
+    if post.formato != "reel":
+        post.conteudo["imagem_fonte"] = ("ia" if post.conteudo.get("estilo") == "foto" and fotos
+                                         and "ia_imagens" in str(fotos[0]) else "banco" if any(fotos) else "arte")
     artes = designer.criar_artes(conteudo, post.formato, pasta, estilo, fotos)
     midias = list(artes)
     if post.formato == "reel":
@@ -95,12 +98,14 @@ def _status_pos_revisao(post: db.Post, parecer) -> None:
 
 def produzir(pauta: estrategista.Pauta, dia: date) -> db.Post:
     quando = estrategista.horario_para_iso(dia, pauta.horario)
+    uso.ultimo_texto = ""
     conteudo = redator.escrever(pauta)
+    quem = uso.ultimo_texto or ("exemplo fixo" if not settings().tem_ia else "")
     conteudo, parecer = revisor.revisar(pauta.formato, conteudo)
     post = db.salvar(db.Post(plataforma=pauta.plataforma, formato=pauta.formato, pilar=pauta.pilar,
                              agendado_para=quando, titulo=conteudo.titulo,
                              conteudo={"tema": pauta.tema, "angulo": pauta.angulo, "referencia": pauta.referencia,
-                                       "inspiracao": pauta.inspiracao}))
+                                       "inspiracao": pauta.inspiracao, "ia_texto": quem}))
     _status_pos_revisao(post, parecer)
     return renderizar(post, conteudo)
 
@@ -112,7 +117,10 @@ def refazer_com_ia(post: db.Post, instrucao: str = "") -> db.Post:
                                horario=post.agendado_para[11:16], tema=c.get("tema", ""),
                                angulo=(c.get("angulo", "") + (f"\nPEDIDO DO GESTOR: {instrucao}" if instrucao else "")),
                                referencia=c.get("referencia", ""), inspiracao=c.get("inspiracao", ""))
+    uso.ultimo_texto = ""
     conteudo = redator.escrever(pauta)
+    if uso.ultimo_texto:
+        post.conteudo["ia_texto"] = uso.ultimo_texto
     conteudo, parecer = revisor.revisar(post.formato, conteudo)
     _status_pos_revisao(post, parecer)
     return renderizar(post, conteudo)

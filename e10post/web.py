@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from PIL import Image
 
-from . import agendador, config, db
+from . import agendador, config, db, uso
 from .agents import banco_imagens, cacador, designer, diretor, estrategista, publicador
 from .agents.redator import Slide
 from .config import DIR_ASSETS_USUARIO, agenda, marca, pilares, settings
@@ -171,7 +171,13 @@ def inicio(request: Request, _=Depends(autenticar)):
     }
     proximos = sorted((p for p in todos if p.status in (db.AGUARDANDO, db.APROVADO)), key=lambda p: p.agendado_para)[:8]
     return render(request, "inicio.html", "inicio", "Início", n=n, proximos=proximos, hoje=hoje, tem_musica=bool(_musicas()),
+                  gasto_mes=uso.total_mes(),
                   amanha=amanha().isoformat(), execucoes=agendador.proximas_execucoes())
+
+
+@app.get("/uso", response_class=HTMLResponse)
+def tela_uso(request: Request, _=Depends(autenticar)):
+    return render(request, "uso.html", "uso", "Uso e qualidade das IAs", u=uso.painel())
 
 
 @app.get("/fila", response_class=HTMLResponse)
@@ -508,16 +514,26 @@ def voz_exemplo(_=Depends(autenticar)):
 def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
     try:
         if qual == "claude":
-            from .llm import cliente
-            r = cliente().messages.create(model=settings().anthropic_model, max_tokens=200,
-                                          messages=[{"role": "user", "content": "Responda só: Conectado à E10!"}])
+            from .llm import HAIKU, _registrar_claude, cliente
+            try:  # teste com o modelo mais barato
+                r = cliente().messages.create(model=HAIKU, max_tokens=200,
+                                              messages=[{"role": "user", "content": "Responda só: Conectado à E10!"}])
+            except Exception as e:
+                uso.registrar("claude", HAIKU, "teste", ok=False, erro=str(e))
+                raise
+            _registrar_claude(r, HAIKU, "teste")
             resultado = "✅ Claude respondeu: " + "".join(b.text for b in r.content if b.type == "text")
         elif qual == "gemini":
             from .llm import gemini
             if not settings().gemini_api_key:
                 resultado = "❌ Falta a chave do Gemini"
             else:
-                resultado = "✅ Gemini respondeu: " + gemini("Responda em uma linha.", "Diga só: Gemini conectado à E10!")[:200]
+                try:
+                    resposta = gemini("Responda em uma linha.", "Diga só: Gemini conectado à E10!", tarefa="teste")
+                except Exception as e:
+                    uso.registrar("gemini", settings().gemini_modelo, "teste", ok=False, erro=str(e))
+                    raise
+                resultado = "✅ Gemini respondeu: " + resposta[:200]
         elif qual == "imagem_ia":
             from .agents import ilustrador
             ok, msg = ilustrador.testar()
