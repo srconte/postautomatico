@@ -9,6 +9,7 @@ os.environ["APROVACAO_MANUAL"] = "1"
 os.environ["PAINEL_SENHA"] = "teste"
 os.environ["SEM_AGENDADOR"] = "1"
 os.environ["URL_PUBLICA"] = "https://exemplo.com"
+os.environ["VOZ_PROVEDOR"] = "desligado"
 
 import shutil
 

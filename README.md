@@ -166,6 +166,13 @@ docker compose logs -f app                                    # acompanha os age
 Rodar local sem Docker: `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && python -m e10post gerar`
 Testes: `pytest`
 
+## Voz e música dos vídeos
+Cada Reel tem **locução** (o Redator escreve a fala de cada cena) e **música de fundo**.
+- Voz padrão: neural da Microsoft, grátis (Antônio, Francisca, Thalita, Macério). Opcional: ElevenLabs.
+- A cena dura o tempo da fala; a música abaixa sozinha quando a voz fala; volume final em -14 LUFS.
+- Músicas: envie MP3 livres de direitos em Configurações (Biblioteca de Áudio do YouTube, Pixabay Music).
+- Trocou o logo? As cores seguem o logo novo. Use **Início → Refazer fila** para atualizar o que ainda não foi publicado.
+
 ## YouTube Shorts e TikTok (só vídeo)
 Painel → **📺 YouTube e TikTok**. Para economizar, os dois postam **o mesmo vídeo do Reel do Instagram**
 do dia (nenhum vídeo extra é criado, nenhuma IA a mais é gasta). Dia sem Reel = eles não postam.

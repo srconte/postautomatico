@@ -62,10 +62,16 @@ CAMPOS_AJUSTES = {
     "pixabay_api_key": ("PIXABAY_API_KEY", ""),
     "ig_username": ("IG_USERNAME", ""),
     "meta_app_id": ("META_APP_ID", ""),
+    "voz_provedor": ("VOZ_PROVEDOR", "edge"),
+    "voz_nome": ("VOZ_NOME", "pt-BR-AntonioNeural"),
+    "voz_velocidade": ("VOZ_VELOCIDADE", "+8%"),
+    "elevenlabs_api_key": ("ELEVENLABS_API_KEY", ""),
+    "elevenlabs_voz_id": ("ELEVENLABS_VOZ_ID", ""),
+    "volume_musica": ("VOLUME_MUSICA", 0.35),
     "meta_app_secret": ("META_APP_SECRET", ""),
     "ig_token_renovado_em": ("IG_TOKEN_RENOVADO_EM", ""),
 }
-SEGREDOS = {"anthropic_api_key", "ig_token", "meta_app_secret", "pexels_api_key", "pixabay_api_key",
+SEGREDOS = {"anthropic_api_key", "ig_token", "meta_app_secret", "elevenlabs_api_key", "pexels_api_key", "pixabay_api_key",
             "youtube_client_secret", "youtube_refresh_token", "tiktok_client_secret", "tiktok_refresh_token"}
 
 
@@ -93,6 +99,12 @@ class Settings:
     pixabay_api_key: str = ""
     ig_username: str = ""
     meta_app_id: str = ""
+    voz_provedor: str = "edge"
+    voz_nome: str = "pt-BR-AntonioNeural"
+    voz_velocidade: str = "+8%"
+    elevenlabs_api_key: str = ""
+    elevenlabs_voz_id: str = ""
+    volume_musica: float = 0.35
     meta_app_secret: str = ""
     ig_token_renovado_em: str = ""
     painel_usuario: str = os.getenv("PAINEL_USUARIO", "admin")

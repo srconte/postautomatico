@@ -152,7 +152,8 @@ def _salvar_logo(img: Image.Image) -> None:
     DIR_ASSETS_USUARIO.mkdir(parents=True, exist_ok=True)
     img.convert("RGBA").save(DIR_ASSETS_USUARIO / "logo.png")
     m = dict(marca())
-    m["visual"] = {**m.get("visual", {}), "logo": "assets/logo.png"}
+    # segue o padrão de cor do logo novo
+    m["visual"] = {**m.get("visual", {}), **diretor.cores_do_logo(DIR_ASSETS_USUARIO / "logo.png"), "logo": "assets/logo.png"}
     config.salvar_marca(m)
 
 
@@ -169,7 +170,7 @@ def inicio(request: Request, _=Depends(autenticar)):
         "publicado_hoje": sum(p.status == db.PUBLICADO and p.publicado_em.startswith(hoje) for p in todos),
     }
     proximos = sorted((p for p in todos if p.status in (db.AGUARDANDO, db.APROVADO)), key=lambda p: p.agendado_para)[:8]
-    return render(request, "inicio.html", "inicio", "Início", n=n, proximos=proximos, hoje=hoje,
+    return render(request, "inicio.html", "inicio", "Início", n=n, proximos=proximos, hoje=hoje, tem_musica=bool(_musicas()),
                   amanha=amanha().isoformat(), execucoes=agendador.proximas_execucoes())
 
 
@@ -241,6 +242,13 @@ def aprovar_todos(_=Depends(autenticar)):
             p.status = db.APROVADO
             db.salvar(p)
     return voltar("/fila", "Pendentes aprovados ✅")
+
+
+@app.post("/refazer-fila")
+def refazer_fila(com_ia: str | None = Form(None), _=Depends(autenticar)):
+    from .orquestrador import refazer_fila as refazer
+    em_segundo_plano("Refazendo os posts da fila com o visual atual", refazer, com_ia is not None)
+    return voltar("/", "Refazendo a fila com o logo, as cores e a voz atuais. Atualize em alguns minutos.")
 
 
 @app.post("/gerar")
@@ -412,13 +420,18 @@ def salvar_tipos(dados: str = Form(...), _=Depends(autenticar)):
 # ======================================================================
 # Configurações
 # ======================================================================
+def _vozes() -> dict:
+    from .agents.locutor import VOZES_EDGE
+    return VOZES_EDGE
+
+
 def _musicas() -> list[str]:
     return sorted(p.name for pasta in config.pastas_musicas() for p in pasta.glob("*.mp3"))
 
 
 @app.get("/ajustes", response_class=HTMLResponse)
 def pagina_ajustes(request: Request, teste: str = "", _=Depends(autenticar)):
-    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(),
+    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), vozes=_vozes(),
                   salvo_em=config.ajustes_salvos().get("_salvo_em", ""), teste=teste)
 
 
@@ -427,12 +440,28 @@ async def salvar_ajustes(request: Request, _=Depends(autenticar)):
     f = await request.form()
     novos = {k: str(f.get(k, "")).strip() for k in
              ("anthropic_api_key", "anthropic_model", "ig_user_id", "ig_token", "ig_api_base", "url_publica",
-              "fuso_horario", "pexels_api_key", "pixabay_api_key")}
+              "fuso_horario", "pexels_api_key", "pixabay_api_key", "voz_provedor", "voz_nome", "voz_velocidade",
+              "volume_musica", "elevenlabs_api_key", "elevenlabs_voz_id") if k in f}
     novos["modo_teste"] = "modo_teste" in f
     novos["aprovacao_manual"] = "aprovacao_manual" in f
     config.salvar_ajustes(novos)
     hora = datetime.now(settings().fuso).strftime("%H:%M")
     return voltar("/ajustes", f"✅ Configurações salvas às {hora}")
+
+
+@app.get("/voz/exemplo")
+def voz_exemplo(_=Depends(autenticar)):
+    from .agents import locutor
+    if not locutor.ativo():
+        return voltar("/ajustes", "❌ A voz está desligada ou falta a chave da ElevenLabs.")
+    destino = settings().dir_dados / "previa" / "voz_exemplo.mp3"
+    destino.unlink(missing_ok=True)
+    nome = marca().get("nome", "E10 Educacional")
+    feito = locutor.narrar(f"Seu time ainda vende megas? Então presta atenção nessa dica da {nome}. "
+                           "Pare de falar de velocidade e mostre o que o cliente consegue fazer com a internet.", destino)
+    if not feito:
+        return voltar("/ajustes", "❌ Não consegui gerar a voz agora (veja os logs).")
+    return Response(feito.read_bytes(), media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/ajustes/testar", response_class=HTMLResponse)
@@ -458,7 +487,7 @@ def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
             resultado = f"✅ Instagram conectado: @{conta.get('username')} · {conta.get('followers_count')} seguidores"
     except Exception as e:  # noqa: BLE001
         resultado = f"❌ Falhou: {e}"
-    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(),
+    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), vozes=_vozes(),
                   salvo_em=config.ajustes_salvos().get("_salvo_em", ""), teste=resultado)
 
 
@@ -473,7 +502,7 @@ def conectar_instagram(request: Request, token: str = Form(""), meta_app_id: str
     try:
         conta = descobrir_conta(token, ig_id=ig_conta_id) if ig_conta_id.strip() else descobrir_conta(token)
     except Exception as e:  # noqa: BLE001
-        return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(),
+        return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), vozes=_vozes(),
                   salvo_em=config.ajustes_salvos().get("_salvo_em", ""),
                       teste=f"❌ Não consegui conectar: {e}")
     permanente = conta.pop("permanente", True)

@@ -152,3 +152,47 @@ def test_tela_canais_conectar_e_callback(monkeypatch):
         r = c.post("/canais/youtube", auth=AUTH, data={"acao": "desconectar"})
         assert settings().youtube_refresh_token == "" and not agenda()["youtube"]["ativo"]
         assert settings().youtube_client_secret == "seg"  # chave continua salva
+
+
+def test_reel_com_voz_e_musica(monkeypatch, tmp_path):
+    """Locução simulada: o vídeo cresce para caber a fala e sai com áudio."""
+    import subprocess
+    from e10post.agents import locutor
+    from e10post.orquestrador import _pasta  # noqa: F401
+
+    def falsa(texto, destino):
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=300:duration=4",
+                        str(destino)], check=True)
+        return destino
+    monkeypatch.setattr(locutor, "narrar", falsa)
+    musica_dir = config.DIR_ASSETS_USUARIO / "musicas"
+    musica_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=600:duration=30",
+                    str(musica_dir / "trilha.mp3")], check=True)
+    posts = gerar_dia(date(2030, 3, 5), incluir_passados=True)
+    reel = next(p for p in posts if p.formato == "reel")
+    mp4 = settings().dir_midia / next(m for m in reel.midias if m.endswith(".mp4"))
+    from e10post.agents.locutor import duracao
+    n = len(reel.conteudo["slides"])
+    assert duracao(mp4) > n * 4  # cada cena tem 4s de fala
+    assert all(s.get("fala") for s in reel.conteudo["slides"])
+
+
+def test_refazer_fila_atualiza_copias_e_cores_do_logo(monkeypatch):
+    from PIL import Image
+    from e10post import web
+    _ligar("youtube")
+    posts = gerar_dia(date(2030, 3, 6), incluir_passados=True)
+    copia = next(p for p in posts if p.plataforma == "youtube")
+    antes = (settings().dir_midia / copia.midias[0]).stat().st_mtime_ns
+    with TestClient(web.app) as c:
+        logo = Image.new("RGBA", (200, 200), (200, 30, 30, 255))
+        import io
+        b = io.BytesIO(); logo.save(b, "PNG"); b.seek(0)
+        c.post("/marca/logo", auth=AUTH, files={"arquivo": ("logo.png", b, "image/png")})
+    assert agenda() and config.marca()["visual"]["cor_primaria"].lower() != "#0b2d5b"
+    from e10post.orquestrador import refazer_fila
+    assert refazer_fila() >= len(posts)
+    copia2 = db.buscar(copia.id)
+    assert (settings().dir_midia / copia2.midias[0]).stat().st_mtime_ns != antes

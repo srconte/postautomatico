@@ -1,8 +1,14 @@
 """Agente Editor de Vídeo: monta o Reel/Short (MP4 9:16, 30fps, H.264 + AAC).
 
 Cada cena é:
-  - um vídeo de banco (Pexels) com o texto por cima (PNG transparente), ou
+  - um vídeo de banco com o texto por cima (PNG transparente), ou
   - a arte estática da cena com zoom lento (quando não há vídeo).
+
+Áudio (mixagem de estúdio):
+  - locução de cada cena entra no tempo certo; a cena dura o necessário para a fala caber;
+  - voz tratada (corte de graves, compressor, brilho);
+  - música de fundo abaixa sozinha quando a voz fala ("ducking") e sobe nas pausas;
+  - volume final padronizado para redes sociais (-14 LUFS), com fade no fim.
 """
 from __future__ import annotations
 
@@ -11,11 +17,13 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..config import pastas_musicas
+from ..config import pastas_musicas, settings
 
 FPS = 30
-DUR_CENA = 3.5      # segundos por cena
+DUR_CENA = 3.5      # duração mínima de cada cena (segundos)
 TRANSICAO = 0.5     # segundos de transição
+ENTRADA_VOZ = 0.25  # a voz começa logo depois da transição
+FOLGA_VOZ = 0.35    # respiro depois da fala, antes da próxima cena
 
 
 @dataclass
@@ -23,10 +31,32 @@ class Cena:
     imagem: Path                 # arte completa (usada se não houver vídeo)
     video: Path | None = None    # vídeo de fundo
     texto: Path | None = None    # PNG transparente com o texto (sobre o vídeo)
+    voz: Path | None = None      # locução desta cena (mp3)
 
 
 def montar_video(imagens: list[Path], destino: Path, musica: Path | None = None) -> Path:
     return montar_cenas([Cena(imagem=i) for i in imagens], destino, musica)
+
+
+def _duracao_audio(arquivo: Path) -> float:
+    from .locutor import duracao
+    return duracao(arquivo)
+
+
+def tempos(cenas: list[Cena]) -> tuple[list[float], list[float], list[float]]:
+    """Duração de cada cena, início de cada cena e momento em que a voz da cena começa."""
+    duracoes, inicios, vozes = [], [], []
+    t = 0.0
+    for i, c in enumerate(cenas):
+        entrada = ENTRADA_VOZ + (TRANSICAO if i else 0)
+        d = DUR_CENA
+        if c.voz:
+            d = max(DUR_CENA, entrada + _duracao_audio(c.voz) + FOLGA_VOZ + (TRANSICAO if i < len(cenas) - 1 else 0.4))
+        duracoes.append(round(d, 2))
+        inicios.append(t)
+        vozes.append(t + entrada)
+        t += d - TRANSICAO
+    return duracoes, inicios, vozes
 
 
 def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -> Path:
@@ -36,42 +66,79 @@ def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -
         musicas = [m for pasta in pastas_musicas() for m in pasta.glob("*.mp3")]
         musica = random.choice(musicas) if musicas else None
 
+    duracoes, inicios, inicio_voz = tempos(cenas)
     entradas: list[str] = []
     filtros: list[str] = []
     idx = 0
-    quadros = int(DUR_CENA * FPS)
     for i, c in enumerate(cenas):
+        d = duracoes[i]
         if c.video and c.texto:
-            entradas += ["-stream_loop", "-1", "-t", f"{DUR_CENA}", "-i", str(c.video)]
-            entradas += ["-loop", "1", "-t", f"{DUR_CENA}", "-i", str(c.texto)]
+            entradas += ["-stream_loop", "-1", "-t", f"{d}", "-i", str(c.video)]
+            entradas += ["-loop", "1", "-t", f"{d}", "-i", str(c.texto)]
             filtros.append(
                 f"[{idx}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps={FPS},setsar=1,"
-                f"trim=duration={DUR_CENA},setpts=PTS-STARTPTS[b{i}];"
+                f"trim=duration={d},setpts=PTS-STARTPTS[b{i}];"
                 f"[{idx + 1}:v]format=rgba[t{i}];"
                 f"[b{i}][t{i}]overlay=0:0:shortest=1,format=yuv420p[v{i}]")
             idx += 2
         else:
-            entradas += ["-loop", "1", "-t", f"{DUR_CENA}", "-i", str(c.imagem)]
+            entradas += ["-loop", "1", "-t", f"{d}", "-i", str(c.imagem)]
             # zoom lento ("Ken Burns") para dar movimento à arte
             filtros.append(
-                f"[{idx}:v]scale=1188:2112,zoompan=z='min(zoom+0.0009,1.08)':d={quadros}:"
+                f"[{idx}:v]scale=1188:2112,zoompan=z='min(zoom+0.0009,1.10)':d={int(d * FPS)}:"
                 f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={FPS},setsar=1,format=yuv420p[v{i}]")
             idx += 1
 
-    n = len(cenas)
     atual = "v0"
-    for i in range(1, n):
-        offset = i * (DUR_CENA - TRANSICAO)
-        filtros.append(f"[{atual}][v{i}]xfade=transition=slideleft:duration={TRANSICAO}:offset={offset:.2f}[x{i}]")
+    for i in range(1, len(cenas)):
+        filtros.append(f"[{atual}][v{i}]xfade=transition=slideleft:duration={TRANSICAO}:offset={inicios[i]:.2f}[x{i}]")
         atual = f"x{i}"
-    duracao = n * DUR_CENA - (n - 1) * TRANSICAO
+    duracao = inicios[-1] + duracoes[-1]
 
+    # ---- locução: cada fala no seu tempo, tratada como voz de estúdio ----
+    falas = []
+    for i, c in enumerate(cenas):
+        if c.voz:
+            entradas += ["-i", str(c.voz)]
+            ms = int(inicio_voz[i] * 1000)
+            filtros.append(f"[{idx}:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms}[f{i}]")
+            falas.append(f"[f{i}]")
+            idx += 1
+    if falas:
+        filtros.append(
+            f"{''.join(falas)}amix=inputs={len(falas)}:normalize=0,"
+            "highpass=f=80,acompressor=threshold=-20dB:ratio=3:attack=5:release=120:makeup=2,"
+            f"equalizer=f=3500:t=q:w=1:g=2,apad=whole_dur={duracao:.2f}[voz]")
+
+    # ---- música: abaixa sozinha quando a voz fala ----
+    try:
+        vol = float(settings().volume_musica)
+    except (TypeError, ValueError):
+        vol = 0.35
     if musica:
         entradas += ["-stream_loop", "-1", "-i", str(musica)]
-        filtros.append(f"[{idx}:a]volume=0.6,afade=t=out:st={duracao - 1.5:.2f}:d=1.5[a]")
+        filtros.append(f"[{idx}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=duration={duracao:.2f},"
+                       f"volume={vol if falas else max(vol, 0.6)}[mus]")
+        idx += 1
+        if falas:
+            filtros.append("[voz]asplit=2[voz1][chave]")
+            filtros.append("[mus][chave]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=350[musd]")
+            filtros.append("[voz1][musd]amix=inputs=2:normalize=0:duration=first[mix]")
+        else:
+            filtros.append("[mus]anull[mix]")
+    elif falas:
+        filtros.append("[voz]anull[mix]")
     else:
-        entradas += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
-        filtros.append(f"[{idx}:a]anull[a]")
+        entradas += ["-f", "lavfi", "-t", f"{duracao:.2f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+        filtros.append(f"[{idx}:a]anull[mix]")
+        idx += 1
+    final = "[mix]" if not (musica or falas) else (
+        f"[mix]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100,"
+        f"afade=t=in:d=0.3,afade=t=out:st={max(0.0, duracao - 1.2):.2f}:d=1.2[a]")
+    if final == "[mix]":
+        filtros.append("[mix]anull[a]")
+    else:
+        filtros.append(final)
 
     destino.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -80,7 +147,7 @@ def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -
         "-map", f"[{atual}]", "-map", "[a]", "-t", f"{duracao:.2f}",
         "-threads", "2", "-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-crf", "21",
         "-pix_fmt", "yuv420p", "-r", str(FPS),
-        "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart",
+        "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-movflags", "+faststart",
         str(destino),
     ]
     subprocess.run(cmd, check=True)

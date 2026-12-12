@@ -16,6 +16,9 @@ class Slide(BaseModel):
     texto: str = Field(default="", description="Texto de apoio menor (pode ser vazio)")
     busca_imagem: str = Field(default="", description="2 a 4 palavras EM INGLÊS para achar foto/vídeo de banco "
                               "que combine com esta cena, seguindo a direção de imagem da marca")
+    fala: str = Field(default="", description="SÓ PARA REEL: o que o locutor fala nesta cena, em português natural "
+                      "de conversa (1 ou 2 frases, até 22 palavras). Complementa o texto da tela, não repete igual. "
+                      "Sem emojis, sem hashtags. Escreva 'É dez' em vez de 'E10'.")
 
 
 class Conteudo(BaseModel):
@@ -32,9 +35,11 @@ REGRAS_FORMATO = {
                  "Último slide = conclusão + chamada para seguir/salvar/falar com a E10.",
     "story": "1 slide. titulo com no máximo 12 palavras, texto até 15 palavras (pode ser vazio). "
              "Legenda curta (stories não mostram legenda, ela fica só como registro).",
-    "reel": "Roteiro de 4 a 6 cenas; cada slide é o texto que aparece na tela por ~3 segundos "
-            "(titulo até 8 palavras, texto até 14 palavras). Cena 1 = gancho que prende nos 2 primeiros segundos. "
-            "Última cena = chamada para ação.",
+    "reel": "Roteiro de 4 a 6 cenas com LOCUÇÃO; cada slide é o texto que aparece na tela "
+            "(titulo até 8 palavras, texto até 14 palavras) e o campo 'fala' é a narração dessa cena "
+            "(tom de especialista em vendas falando com o time, energia alta, frases curtas). "
+            "Cena 1 = gancho que prende nos 2 primeiros segundos. Última cena = chamada para ação. "
+            "O vídeo inteiro deve ter entre 20 e 40 segundos de fala.",
 }
 
 
@@ -93,9 +98,11 @@ def _demo(p: Pauta) -> Conteudo:
                         legenda="Salve este post e compartilhe com seu time de vendas! 👇\n\n" + m.get("chamada_padrao", ""),
                         hashtags=tags)
     if p.formato == "reel":
-        slides = [Slide(titulo="Você ainda vende megas?", texto="Então presta atenção 👀")]
-        slides += [Slide(titulo=t, texto=x) for t, x in _DICAS]
-        slides.append(Slide(titulo="Capacite seu time com a E10", texto=m.get("chamada_padrao", "")))
+        slides = [Slide(titulo="Você ainda vende megas?", texto="Então presta atenção 👀",
+                        fala="Se o seu time ainda vende megas, você está deixando dinheiro na mesa. Presta atenção.")]
+        slides += [Slide(titulo=t, texto=x, fala=f"{t}. {x}") for t, x in _DICAS]
+        slides.append(Slide(titulo="Capacite seu time com a E10", texto=m.get("chamada_padrao", ""),
+                            fala="Quer o seu time vendendo assim? Fala com a É dez. O link está na bio."))
         return Conteudo(titulo="Pare de vender megas (reel)", slides=slides,
                         legenda="Qual dessas você já usa? Comenta aqui! 👇", hashtags=tags)
     if p.pilar in ("vantagens_e10", "o_que_a_e10_faz"):

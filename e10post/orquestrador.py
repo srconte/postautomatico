@@ -9,7 +9,7 @@ import shutil
 from datetime import date, datetime, timedelta
 
 from . import db
-from .agents import banco_imagens, designer, editor_video, estrategista, redator, revisor
+from .agents import banco_imagens, designer, editor_video, estrategista, locutor, redator, revisor
 from .config import agenda, marca, settings
 
 log = logging.getLogger(__name__)
@@ -55,6 +55,9 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
             for i, (c, s) in enumerate(zip(cenas, conteudo.slides)):
                 c.video = banco_imagens.buscar_video(_busca(s, i, visual), usados)
                 c.texto = textos[i]
+        for i, (c, s) in enumerate(zip(cenas, conteudo.slides)):
+            fala = getattr(s, "fala", "") or f"{s.titulo}. {s.texto}"
+            c.voz = locutor.narrar(fala, pasta / f"voz_{i + 1:02d}.mp3")
         midias.append(editor_video.montar_cenas(cenas, pasta / "reel.mp4"))
     post.midias = [m.relative_to(settings().dir_midia).as_posix() for m in midias]
     post.titulo, post.legenda = conteudo.titulo, conteudo.legenda
@@ -93,6 +96,45 @@ def refazer_com_ia(post: db.Post, instrucao: str = "") -> db.Post:
     conteudo, parecer = revisor.revisar(post.formato, conteudo)
     _status_pos_revisao(post, parecer)
     return renderizar(post, conteudo)
+
+
+def refazer_fila(com_ia: bool = False) -> int:
+    """Refaz artes e vídeos de tudo que ainda não foi publicado, com o logo/cores/voz atuais.
+
+    com_ia=True: o Redator reescreve os textos (e o roteiro de locução dos reels).
+    As cópias do Reel no YouTube/TikTok são atualizadas com o vídeo novo.
+    """
+    pendentes = [p for p in db.listar(limite=1000) if p.status in (db.AGUARDANDO, db.APROVADO, db.ERRO, db.RASCUNHO)
+                 and p.pilar != "repost_autorizado"]
+    feitos = 0
+    for p in [p for p in pendentes if "copia_do_post" not in p.conteudo]:
+        try:
+            if com_ia and settings().tem_claude:
+                refazer_com_ia(p)
+            else:
+                renderizar(p, conteudo_do_post(p))
+            feitos += 1
+        except Exception:
+            log.exception("Falha refazendo o post %s", p.id)
+    for copia in [p for p in pendentes if "copia_do_post" in p.conteudo]:
+        reel = db.buscar(copia.conteudo["copia_do_post"])
+        if not reel:
+            continue
+        dia = datetime.fromisoformat(copia.agendado_para).date()
+        pasta = _pasta(dia, f"{copia.id:05d}_{copia.plataforma}")
+        shutil.rmtree(pasta, ignore_errors=True)
+        pasta.mkdir(parents=True, exist_ok=True)
+        copia.midias = []
+        for m in reel.midias:
+            origem = settings().dir_midia / m
+            if origem.exists():
+                shutil.copy2(origem, pasta / origem.name)
+                copia.midias.append((pasta / origem.name).relative_to(settings().dir_midia).as_posix())
+        copia.titulo, copia.legenda = reel.titulo, reel.legenda
+        db.salvar(copia)
+        feitos += 1
+    log.info("Fila refeita: %d posts", feitos)
+    return feitos
 
 
 def conteudo_do_post(post: db.Post) -> redator.Conteudo:
