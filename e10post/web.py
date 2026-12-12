@@ -464,14 +464,14 @@ def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
 
 @app.post("/ajustes/instagram", response_class=HTMLResponse)
 def conectar_instagram(request: Request, token: str = Form(""), meta_app_id: str = Form(""),
-                       meta_app_secret: str = Form(""), _=Depends(autenticar)):
+                       meta_app_secret: str = Form(""), ig_conta_id: str = Form(""), _=Depends(autenticar)):
     from .platforms.instagram import descobrir_conta
     if meta_app_id.strip() or meta_app_secret.strip():
         config.salvar_ajustes({"meta_app_id": meta_app_id.strip(), "meta_app_secret": meta_app_secret.strip()})
     if not token.strip():
         return voltar("/ajustes", "❌ O token chegou vazio. Cole o token no campo e clique em Conectar Instagram.")
     try:
-        conta = descobrir_conta(token)
+        conta = descobrir_conta(token, ig_id=ig_conta_id) if ig_conta_id.strip() else descobrir_conta(token)
     except Exception as e:  # noqa: BLE001
         return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(),
                   salvo_em=config.ajustes_salvos().get("_salvo_em", ""),

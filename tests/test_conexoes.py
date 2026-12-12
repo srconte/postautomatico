@@ -85,6 +85,15 @@ def test_token_do_login_empresas_sem_pagina():
     assert c["ig_user_id"] == "1784" and c["ig_username"] == "e10educacional" and c["ig_token"] == "EAAx"
 
 
+def test_token_login_unificado_com_numero_da_conta():
+    def r(req):
+        if req.url.host == "graph.facebook.com" and req.url.path.endswith("/17841480136583742"):
+            return httpx.Response(200, json={"id": "17841480136583742", "username": "e10.educacional"})
+        return httpx.Response(400, json={"error": {"message": "x"}})
+    c = instagram.descobrir_conta("EAAaA", _cliente(r), ig_id=" 17841480136583742 ")
+    assert c["ig_user_id"] == "17841480136583742" and c["ig_api_base"] == instagram.BASE_FACEBOOK
+
+
 def test_token_invalido_da_erro_claro():
     def r(req):
         return httpx.Response(400, json={"error": {"message": "Invalid OAuth access token"}})

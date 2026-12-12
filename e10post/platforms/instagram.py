@@ -104,7 +104,7 @@ BASE_INSTAGRAM = "https://graph.instagram.com/v23.0"   # "Login do Instagram" (s
 BASE_FACEBOOK = "https://graph.facebook.com/v23.0"     # "Login do Facebook" (conta ligada a uma Página)
 
 
-def descobrir_conta(token: str, http: httpx.Client | None = None) -> dict:
+def descobrir_conta(token: str, http: httpx.Client | None = None, ig_id: str = "") -> dict:
     """Descobre ID, @ e tipo de API a partir do token. Devolve {ig_user_id, ig_username, ig_api_base}."""
     http = http or httpx.Client(timeout=30)
     token = "".join(token.split())  # tira espaços e quebras de linha coladas sem querer
@@ -126,6 +126,15 @@ def descobrir_conta(token: str, http: httpx.Client | None = None) -> dict:
             token, permanente = t.json()["access_token"], True
         else:
             log.warning("Não consegui trocar por token longo: %s", t.text[:300])
+    # 2a) "API do Instagram (login unificado)": o token já é da conta do Instagram
+    ig_id = "".join(ch for ch in (ig_id or "") if ch.isdigit())
+    tentativas = [(BASE_FACEBOOK, ig_id), (BASE_INSTAGRAM, ig_id)] if ig_id else []
+    tentativas.append((BASE_FACEBOOK, "me"))
+    for base, alvo in tentativas:
+        u = http.get(f"{base}/{alvo}", params={"fields": "id,username", "access_token": token})
+        if u.status_code == 200 and u.json().get("username"):
+            return {"ig_user_id": str(ig_id or u.json()["id"]), "ig_username": u.json()["username"], "ig_api_base": base,
+                    "ig_token": token, "permanente": permanente}
     r = http.get(f"{BASE_FACEBOOK}/me/accounts",
                  params={"fields": "name,access_token,instagram_business_account{id,username}", "access_token": token})
     if r.status_code == 200:
@@ -199,7 +208,7 @@ def manter_token_em_dia() -> None:
     from ..config import salvar_ajustes
 
     s = settings()
-    if not s.ig_token or "graph.instagram.com" not in s.ig_api_base:
+    if not s.ig_token:
         return
     agora = datetime.now(s.fuso)
     if s.ig_token_renovado_em:
@@ -208,7 +217,18 @@ def manter_token_em_dia() -> None:
                 return
         except ValueError:
             pass
-    novo = renovar_token(s.ig_token)
+    if "graph.instagram.com" in s.ig_api_base:
+        novo = renovar_token(s.ig_token)
+    elif s.meta_app_id and s.meta_app_secret:  # token EAA: estende por mais 60 dias
+        try:
+            r = httpx.get(f"{BASE_FACEBOOK}/oauth/access_token", timeout=30, params={
+                "grant_type": "fb_exchange_token", "client_id": s.meta_app_id,
+                "client_secret": s.meta_app_secret, "fb_exchange_token": s.ig_token})
+            novo = r.json().get("access_token") if r.status_code == 200 else None
+        except httpx.HTTPError:
+            novo = None
+    else:
+        return
     if novo:
         salvar_ajustes({"ig_token": novo, "ig_token_renovado_em": agora.isoformat()})
         log.info("Token do Instagram renovado por mais 60 dias")

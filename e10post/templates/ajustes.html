@@ -47,6 +47,8 @@
       <input type="password" name="token" autocomplete="off" required placeholder="IGAA... ou EAA...">
       <details style="margin-top:10px" {{ 'open' if not s.meta_app_secret }}><summary><b>Token começa com EAA? Preencha também (para ele não vencer)</b></summary>
         <p class="mini">No site da Meta: seu app → <b>Configurações do app → Básico</b>. Copie o <b>ID do app</b> e a <b>Chave secreta do app</b> (clique em “Mostrar”).</p>
+        <label>Número da conta do Instagram <small>(aparece em azul embaixo do @ na tela “Gerar tokens”, ex.: 1784...)</small></label>
+        <input type="text" name="ig_conta_id" value="{{ s.ig_user_id }}" placeholder="ex.: 17841480136583742">
         <label>ID do app</label><input type="text" name="meta_app_id" value="{{ s.meta_app_id }}" placeholder="ex.: 1830220...">
         <label>Chave secreta do app {% if s.meta_app_secret %}<span class="selo-ok">✅ Salva</span>{% endif %}</label>
         <input type="password" name="meta_app_secret" autocomplete="off"
