@@ -107,22 +107,38 @@ BASE_FACEBOOK = "https://graph.facebook.com/v23.0"     # "Login do Facebook" (co
 def descobrir_conta(token: str, http: httpx.Client | None = None) -> dict:
     """Descobre ID, @ e tipo de API a partir do token. Devolve {ig_user_id, ig_username, ig_api_base}."""
     http = http or httpx.Client(timeout=30)
-    token = token.strip()
+    token = "".join(token.split())  # tira espaços e quebras de linha coladas sem querer
     # 1) Token do "Login do Instagram" (o jeito mais fácil, gerado no painel do app da Meta)
     r = http.get(f"{BASE_INSTAGRAM}/me", params={"fields": "user_id,username,account_type", "access_token": token})
     if r.status_code == 200 and "error" not in r.json():
         d = r.json()
         return {"ig_user_id": str(d.get("user_id") or d["id"]), "ig_username": d.get("username", ""),
-                "ig_api_base": BASE_INSTAGRAM}
-    # 2) Token do "Login do Facebook" (conta Instagram ligada a uma Página)
+                "ig_api_base": BASE_INSTAGRAM, "ig_token": token, "permanente": True}
+    # 2) Token do "Login do Facebook" (EAA..., conta Instagram ligada a uma Página)
+    permanente = False
+    s = settings()
+    if s.meta_app_id and s.meta_app_secret:
+        # troca o token de ~1 hora por um de 60 dias; o token da Página gerado dele NÃO expira
+        t = http.get(f"{BASE_FACEBOOK}/oauth/access_token", params={
+            "grant_type": "fb_exchange_token", "client_id": s.meta_app_id, "client_secret": s.meta_app_secret,
+            "fb_exchange_token": token})
+        if t.status_code == 200 and t.json().get("access_token"):
+            token, permanente = t.json()["access_token"], True
+        else:
+            log.warning("Não consegui trocar por token longo: %s", t.text[:300])
     r = http.get(f"{BASE_FACEBOOK}/me/accounts",
-                 params={"fields": "name,instagram_business_account{id,username}", "access_token": token})
+                 params={"fields": "name,access_token,instagram_business_account{id,username}", "access_token": token})
     if r.status_code == 200:
         for pagina in r.json().get("data", []):
             ig = pagina.get("instagram_business_account")
             if ig:
-                return {"ig_user_id": str(ig["id"]), "ig_username": ig.get("username", ""), "ig_api_base": BASE_FACEBOOK}
-        raise ErroInstagram("Token válido, mas nenhuma conta do Instagram Profissional está ligada às suas Páginas.")
+                return {"ig_user_id": str(ig["id"]), "ig_username": ig.get("username", ""),
+                        "ig_api_base": BASE_FACEBOOK, "ig_token": pagina.get("access_token") or token,
+                        "permanente": permanente}
+        nomes = ", ".join(p.get("name", "?") for p in r.json().get("data", [])) or "nenhuma"
+        raise ErroInstagram("Token aceito, mas nenhuma Página do Facebook liberada tem um Instagram Profissional ligado "
+                            f"(Páginas liberadas: {nomes}). Ligue o Instagram da E10 à Página da E10 "
+                            "(Página → Configurações → Contas vinculadas → Instagram) e gere o token de novo.")
     try:
         msg = r.json().get("error", {}).get("message", r.text)
     except Exception:

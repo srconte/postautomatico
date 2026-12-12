@@ -463,17 +463,24 @@ def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
 
 
 @app.post("/ajustes/instagram", response_class=HTMLResponse)
-def conectar_instagram(request: Request, token: str = Form(...), _=Depends(autenticar)):
+def conectar_instagram(request: Request, token: str = Form(""), meta_app_id: str = Form(""),
+                       meta_app_secret: str = Form(""), _=Depends(autenticar)):
     from .platforms.instagram import descobrir_conta
+    if meta_app_id.strip() or meta_app_secret.strip():
+        config.salvar_ajustes({"meta_app_id": meta_app_id.strip(), "meta_app_secret": meta_app_secret.strip()})
+    if not token.strip():
+        return voltar("/ajustes", "❌ O token chegou vazio. Cole o token no campo e clique em Conectar Instagram.")
     try:
         conta = descobrir_conta(token)
     except Exception as e:  # noqa: BLE001
         return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(),
                   salvo_em=config.ajustes_salvos().get("_salvo_em", ""),
                       teste=f"❌ Não consegui conectar: {e}")
-    config.salvar_ajustes({**conta, "ig_token": token.strip(),
-                           "ig_token_renovado_em": datetime.now(settings().fuso).isoformat()})
-    return voltar("/ajustes", f"Instagram conectado: @{conta['ig_username']} ✅")
+    permanente = conta.pop("permanente", True)
+    config.salvar_ajustes({"ig_token": "".join(token.split()), **conta, "ig_token_renovado_em": datetime.now(settings().fuso).isoformat()})
+    aviso = "" if permanente else (" ⚠️ Atenção: esse token (EAA) vence em cerca de 1 hora. Preencha o ID do app e a "
+                                   "chave secreta do app e conecte de novo para ele ficar permanente.")
+    return voltar("/ajustes", f"Instagram conectado: @{conta['ig_username']} ✅{aviso}")
 
 
 @app.post("/ajustes/musica")

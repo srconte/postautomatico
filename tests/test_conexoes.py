@@ -21,7 +21,8 @@ def test_descobre_conta_login_do_instagram():
             return httpx.Response(200, json={"id": "app1", "user_id": "1789", "username": "e10educacional"})
         return httpx.Response(400, json={"error": {"message": "x"}})
     c = instagram.descobrir_conta(" IGAAtoken ", _cliente(r))
-    assert c == {"ig_user_id": "1789", "ig_username": "e10educacional", "ig_api_base": instagram.BASE_INSTAGRAM}
+    assert c == {"ig_user_id": "1789", "ig_username": "e10educacional", "ig_api_base": instagram.BASE_INSTAGRAM,
+                 "ig_token": "IGAAtoken", "permanente": True}
 
 
 def test_descobre_conta_login_do_facebook():
@@ -32,6 +33,34 @@ def test_descobre_conta_login_do_facebook():
                                                                      {"id": "555", "username": "e10"}}]})
     c = instagram.descobrir_conta("EAAtoken", _cliente(r))
     assert c["ig_user_id"] == "555" and c["ig_api_base"] == instagram.BASE_FACEBOOK
+
+
+def test_token_eaa_vira_permanente_com_chave_do_app():
+    config.salvar_ajustes({"meta_app_id": "123", "meta_app_secret": "segredo"})
+
+    def r(req):
+        if req.url.host == "graph.instagram.com":
+            return httpx.Response(400, json={"error": {"message": "Invalid OAuth"}})
+        if req.url.path.endswith("/oauth/access_token"):
+            assert req.url.params["fb_exchange_token"] == "EAAcurto" and req.url.params["client_secret"] == "segredo"
+            return httpx.Response(200, json={"access_token": "EAAlongo"})
+        assert req.url.params["access_token"] == "EAAlongo"
+        return httpx.Response(200, json={"data": [{"name": "E10", "access_token": "EAApagina",
+                                                   "instagram_business_account": {"id": "777", "username": "e10"}}]})
+    c = instagram.descobrir_conta("EAA\ncurto ", _cliente(r))
+    assert c["ig_token"] == "EAApagina" and c["permanente"] and c["ig_user_id"] == "777"
+
+
+def test_token_eaa_sem_instagram_ligado_explica():
+    def r(req):
+        if req.url.host == "graph.instagram.com":
+            return httpx.Response(400, json={"error": {"message": "Invalid OAuth"}})
+        return httpx.Response(200, json={"data": [{"name": "Eduardo Conte"}]})
+    try:
+        instagram.descobrir_conta("EAAx", _cliente(r))
+        assert False
+    except instagram.ErroInstagram as e:
+        assert "Eduardo Conte" in str(e) and "Contas vinculadas" in str(e)
 
 
 def test_token_invalido_da_erro_claro():

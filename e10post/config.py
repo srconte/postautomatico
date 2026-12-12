@@ -61,9 +61,11 @@ CAMPOS_AJUSTES = {
     "pexels_api_key": ("PEXELS_API_KEY", ""),
     "pixabay_api_key": ("PIXABAY_API_KEY", ""),
     "ig_username": ("IG_USERNAME", ""),
+    "meta_app_id": ("META_APP_ID", ""),
+    "meta_app_secret": ("META_APP_SECRET", ""),
     "ig_token_renovado_em": ("IG_TOKEN_RENOVADO_EM", ""),
 }
-SEGREDOS = {"anthropic_api_key", "ig_token", "pexels_api_key", "pixabay_api_key",
+SEGREDOS = {"anthropic_api_key", "ig_token", "meta_app_secret", "pexels_api_key", "pixabay_api_key",
             "youtube_client_secret", "youtube_refresh_token", "tiktok_client_secret", "tiktok_refresh_token"}
 
 
@@ -90,6 +92,8 @@ class Settings:
     pexels_api_key: str = ""
     pixabay_api_key: str = ""
     ig_username: str = ""
+    meta_app_id: str = ""
+    meta_app_secret: str = ""
     ig_token_renovado_em: str = ""
     painel_usuario: str = os.getenv("PAINEL_USUARIO", "admin")
     painel_senha: str = os.getenv("PAINEL_SENHA", "")
