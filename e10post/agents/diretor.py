@@ -152,7 +152,7 @@ def configurar(texto: str) -> dict:
     cores_logo = cores_do_logo(logo) if tem_logo else {}
     registro = {"texto": texto, "data": datetime.now(settings().fuso).isoformat(), "cores_do_logo": cores_logo}
 
-    if not settings().tem_claude:
+    if not settings().tem_ia:
         # Sem IA: aplica as cores do logo e guarda suas diretrizes para quando a IA for ligada
         visual.update(cores_logo)
         m["visual"] = visual

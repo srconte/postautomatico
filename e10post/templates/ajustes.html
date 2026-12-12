@@ -24,6 +24,37 @@
   <label>ID da conta</label><input type="text" name="ig_user_id" value="{{ s.ig_user_id }}">
   <label>Endereço da API</label><input type="text" name="ig_api_base" value="{{ s.ig_api_base }}">
   </details>
+  <h3 style="margin-top:22px">✨ Gemini (Google, tem plano grátis)</h3>
+  {{ chave('gemini_api_key', 'Chave do Gemini', s.gemini_api_key, 'cole aqui (grátis em aistudio.google.com → Get API key)') }}
+  <div class="duas" style="gap:12px">
+    <div><label>Quem escreve e planeja os posts</label><select name="ia_texto">
+      <option value="claude" {{ 'selected' if s.ia_texto=='claude' }}>Claude</option>
+      <option value="gemini" {{ 'selected' if s.ia_texto=='gemini' }}>Gemini (grátis)</option></select></div>
+    <div><label>Quem pesquisa as tendências</label><select name="ia_pesquisa">
+      <option value="claude" {{ 'selected' if s.ia_pesquisa=='claude' }}>Claude</option>
+      <option value="gemini" {{ 'selected' if s.ia_pesquisa=='gemini' }}>Gemini + busca do Google (grátis)</option></select></div>
+  </div>
+  <label>Modelo do Gemini</label><input type="text" name="gemini_modelo" value="{{ s.gemini_modelo }}" placeholder="gemini-2.5-flash">
+  <p class="mini">Se o Gemini falhar ou passar do limite grátis, o Claude assume sozinho (se tiver chave). No plano grátis o Google pode usar os textos para melhorar a IA dele.
+    Divisão: <b>Gemini</b> escreve os posts e pesquisa tendências · <b>Claude</b> faz os vídeos (roteiro, fala e trilha) · <b>OpenAI</b> cria as imagens.</p>
+  <h3 style="margin-top:22px">🎨 Imagens criadas por IA (OpenAI)</h3>
+  {{ chave('openai_api_key', 'Chave da OpenAI', s.openai_api_key, 'cole aqui (platform.openai.com → API keys)') }}
+  <div class="duas" style="gap:12px">
+    <div><label>Imagens dos posts</label><select name="fonte_imagens">
+      <option value="ia" {{ 'selected' if s.fonte_imagens=='ia' }}>Criadas por IA (exclusivas)</option>
+      <option value="misto" {{ 'selected' if s.fonte_imagens=='misto' }}>Metade IA, metade banco de fotos</option>
+      <option value="banco" {{ 'selected' if s.fonte_imagens=='banco' }}>Só banco de fotos (grátis)</option></select></div>
+    <div><label>Qualidade</label><select name="imagens_ia_qualidade">
+      {% for v, n in [('low','Rascunho (mais barata)'),('medium','Boa (recomendada)'),('high','Máxima (mais cara)')] %}<option value="{{ v }}" {{ 'selected' if s.imagens_ia_qualidade==v }}>{{ n }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="duas" style="gap:12px">
+    <div><label>Modelo de imagem</label><input type="text" name="imagens_ia_modelo" value="{{ s.imagens_ia_modelo }}" list="modelos_img">
+      <datalist id="modelos_img"><option value="gpt-image-1-mini"><option value="gpt-image-1"><option value="gpt-image-1.5"><option value="gpt-image-2"></datalist></div>
+    <div><label>Máximo de imagens por dia</label><input type="number" min="0" max="50" name="imagens_ia_limite_dia" value="{{ s.imagens_ia_limite_dia }}"></div>
+  </div>
+  <p class="mini">A IA cria a imagem do feed, dos stories e da capa dos carrosséis, cada post com um estilo diferente (foto cinematográfica, 3D, ilustração, neon…).
+    O texto é escrito por cima pelo sistema, com as fontes e cores da marca. Os Reels continuam com vídeos do banco + locução.
+    Custo aproximado: centavos de dólar por imagem (confira em platform.openai.com/pricing). Ao bater o limite do dia, usa o banco de fotos.</p>
   <h3 style="margin-top:22px">📷 Fotos e vídeos reais</h3>
   {{ chave('pixabay_api_key', 'Chave do Pixabay', s.pixabay_api_key, 'cole aqui (grátis em pixabay.com/api/docs)') }}
   {{ chave('pexels_api_key', 'Chave do Pexels (opcional)', s.pexels_api_key, 'opcional') }}
@@ -56,8 +87,11 @@
       <button class="btn cinza" name="qual" value="claude">Testar Claude</button>
       <button class="btn cinza" name="qual" value="instagram">Testar Instagram</button>
       <button class="btn cinza" name="qual" value="pexels">Testar fotos/vídeos</button>
+      <button class="btn cinza" name="qual" value="gemini">Testar Gemini</button>
+      <button class="btn cinza" name="qual" value="imagem_ia">Testar imagem IA</button>
     </form>
     {% if teste %}<pre style="white-space:pre-wrap;font-size:13px;background:#f6f8fb;padding:10px;border-radius:8px">{{ teste }}</pre>{% endif %}
+    {% if teste and 'imagem-ia-teste' in teste %}<img src="/imagem-ia-teste?t={{ range(99999)|random }}" style="max-width:260px;border-radius:10px;margin-top:8px">{% endif %}
   </div>
   <div class="card" style="margin-top:16px"><h3>📸 Conectar o Instagram</h3>
     {% if s.ig_username %}<div class="faixa ok">Conectado como <b>@{{ s.ig_username }}</b>{% if s.ig_token_renovado_em %} · token renovado em {{ s.ig_token_renovado_em[8:10] }}/{{ s.ig_token_renovado_em[5:7] }}{% endif %}. O sistema renova o token sozinho.</div>{% endif %}
@@ -92,7 +126,9 @@
   <div class="card" style="margin-top:16px"><h3>🎵 Músicas de fundo dos Reels</h3>
     <p class="mini">Use só músicas livres de direitos. Boas fontes grátis: <b>Biblioteca de Áudio do YouTube</b>
       (studio.youtube.com → Biblioteca de áudio, filtre “Atribuição não necessária”) e <b>pixabay.com/music</b>.
-      Prefira faixas instrumentais animadas/corporativas (gêneros “Corporate”, “Upbeat”, “Motivational”). Envie de 5 a 10; uma é sorteada para cada vídeo.</p>
+      Prefira faixas instrumentais. Envie de 5 a 10 e <b>coloque o clima no nome do arquivo</b>
+      (ex.: <code>motivacional-1.mp3</code>, <code>animada-2.mp3</code>, <code>corporativa.mp3</code>, <code>calma.mp3</code>, <code>tensa.mp3</code>, <code>divertida.mp3</code>):
+      o Claude escolhe o clima de cada vídeo e o sistema pega a trilha certa.</p>
     <form method="post" action="/ajustes/musica" enctype="multipart/form-data" class="linha">
       <input type="file" name="arquivo" accept="audio/mpeg" required><button class="btn cinza">Enviar MP3</button>
     </form>

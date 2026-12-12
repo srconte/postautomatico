@@ -166,6 +166,12 @@ docker compose logs -f app                                    # acompanha os age
 Rodar local sem Docker: `python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && python -m e10post gerar`
 Testes: `pytest`
 
+## Quem faz o quê (IAs)
+- **Gemini** (Google, plano grátis): escreve os textos dos posts e pesquisa tendências com a busca do Google.
+- **Claude**: vídeos (roteiro, fala do locutor e clima da trilha) e a leitura do seu briefing. Reserva automática se o Gemini falhar.
+- **OpenAI (gpt-image)**: cria a imagem exclusiva do feed, dos stories e da capa do carrossel, cada post num estilo diferente.
+Tudo é configurado em Configurações. Sem a chave de uma delas, o sistema usa as outras (ou o banco de fotos).
+
 ## Voz e música dos vídeos
 Cada Reel tem **locução** (o Redator escreve a fala de cada cena) e **música de fundo**.
 - Voz padrão: neural da Microsoft, grátis (Antônio, Francisca, Thalita, Macério). Opcional: ElevenLabs.

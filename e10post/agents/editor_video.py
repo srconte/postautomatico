@@ -59,12 +59,33 @@ def tempos(cenas: list[Cena]) -> tuple[list[float], list[float], list[float]]:
     return duracoes, inicios, vozes
 
 
+SINONIMOS_CLIMA = {
+    "animada": ["animada", "animado", "upbeat", "energetic", "happy", "pop"],
+    "motivacional": ["motivacional", "motivational", "inspiring", "epic", "inspiradora"],
+    "corporativa": ["corporativa", "corporate", "business", "tech", "corporativo"],
+    "calma": ["calma", "calm", "chill", "lofi", "ambient", "suave"],
+    "tensa": ["tensa", "tense", "suspense", "dramatic", "dramatica"],
+    "divertida": ["divertida", "funny", "comedy", "playful", "engracada"],
+}
+
+
+def escolher_musica(clima: str = "") -> Path | None:
+    """Trilha que combina com o clima pedido pelo roteiro (pelo nome do arquivo); senão, sorteia."""
+    import unicodedata
+    musicas = [m for pasta in pastas_musicas() for m in pasta.glob("*.mp3")]
+    if not musicas:
+        return None
+    clima = unicodedata.normalize("NFKD", (clima or "").lower()).encode("ascii", "ignore").decode()
+    termos = SINONIMOS_CLIMA.get(clima, [clima] if clima else [])
+    combinam = [m for m in musicas if any(t in m.stem.lower() for t in termos)]
+    return random.choice(combinam or musicas)
+
+
 def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -> Path:
     if not cenas:
         raise ValueError("Nenhuma cena para o vídeo")
     if musica is None:
-        musicas = [m for pasta in pastas_musicas() for m in pasta.glob("*.mp3")]
-        musica = random.choice(musicas) if musicas else None
+        musica = escolher_musica()
 
     duracoes, inicios, inicio_voz = tempos(cenas)
     entradas: list[str] = []

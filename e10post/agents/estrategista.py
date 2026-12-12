@@ -88,7 +88,7 @@ def planejar(dia: date) -> list[Pauta]:
             else:
                 p.pilar = "dica_vendas_video"  # sem tendência nova: troca por dica
 
-    if not settings().tem_claude:
+    if not settings().tem_ia:
         return grade
 
     para_planejar = [p for p in grade if not p.reaproveitar]

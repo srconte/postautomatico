@@ -1,11 +1,13 @@
-"""Acesso ao Claude (API da Anthropic) usado por todos os agentes."""
+"""Acesso às IAs de texto usadas pelos agentes: Claude (Anthropic) e, opcionalmente, Gemini (Google)."""
 from __future__ import annotations
 
+import json
 import logging
 from typing import TypeVar
 
 import anthropic
-from pydantic import BaseModel
+import httpx
+from pydantic import BaseModel, ValidationError
 
 from .config import settings
 
@@ -26,16 +28,103 @@ HAIKU, SONNET = "claude-haiku-5-5", "claude-sonnet-5-5"
 # Qual modelo/esforço cada tipo de tarefa usa em cada "modo de gasto".
 #   leve     = planejar o dia, revisar, organizar listas
 #   texto    = escrever os posts (o que o público lê)
+#   video    = roteiro, locução e clima da música dos Reels
 #   pesquisa = pesquisar tendências na web
 #   diretor  = ler seu briefing e montar a marca (raro: só quando você muda o texto)
 MODOS = {
-    "economico": {"leve": (HAIKU, "low"), "texto": (HAIKU, "medium"), "pesquisa": (HAIKU, "low"),
+    "economico": {"leve": (HAIKU, "low"), "texto": (HAIKU, "medium"), "video": (HAIKU, "medium"), "pesquisa": (HAIKU, "low"),
                   "diretor": (SONNET, "medium")},
-    "equilibrado": {"leve": (HAIKU, "low"), "texto": (SONNET, "low"), "pesquisa": (SONNET, "low"),
+    "equilibrado": {"leve": (HAIKU, "low"), "texto": (SONNET, "low"), "video": (SONNET, "low"), "pesquisa": (SONNET, "low"),
                     "diretor": (SONNET, "high")},
-    "maximo": {"leve": (None, "medium"), "texto": (None, "medium"), "pesquisa": (None, "medium"),
+    "maximo": {"leve": (None, "medium"), "texto": (None, "medium"), "video": (None, "medium"), "pesquisa": (None, "medium"),
                "diretor": (None, "high")},
 }
+
+
+# ----------------------------------------------------------------------
+# Gemini (Google AI Studio, tem plano grátis): textos e pesquisa com busca do Google
+# ----------------------------------------------------------------------
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
+
+
+def provedor(tarefa: str) -> str:
+    """Quem faz a tarefa: 'gemini' ou 'claude'.
+
+    Divisão padrão: Claude = vídeos (roteiro, locução, música) e diretor; Gemini = textos dos posts e tendências.
+    """
+    s = settings()
+    if not s.gemini_api_key:
+        return "claude"
+    if not s.anthropic_api_key:
+        return "gemini"
+    if tarefa in ("video", "diretor"):
+        return "claude"
+    if tarefa in ("texto", "leve") and s.ia_texto == "gemini":
+        return "gemini"
+    if tarefa == "pesquisa" and s.ia_pesquisa == "gemini":
+        return "gemini"
+    return "claude"
+
+
+def _partes_gemini(pedido: str | list) -> list[dict]:
+    if isinstance(pedido, str):
+        return [{"text": pedido}]
+    partes = []
+    for b in pedido:  # converte blocos no formato do Claude (texto/imagem)
+        if b.get("type") == "text":
+            partes.append({"text": b["text"]})
+        elif b.get("type") == "image" and b.get("source", {}).get("type") == "base64":
+            partes.append({"inline_data": {"mime_type": b["source"]["media_type"], "data": b["source"]["data"]}})
+    return partes
+
+
+def gemini(sistema: str, pedido: str | list, json_mode: bool = False, buscar: bool = False,
+           http: httpx.Client | None = None) -> str:
+    s = settings()
+    corpo: dict = {"system_instruction": {"parts": [{"text": sistema}]},
+                   "contents": [{"role": "user", "parts": _partes_gemini(pedido)}]}
+    if json_mode:
+        corpo["generationConfig"] = {"responseMimeType": "application/json"}
+    if buscar:
+        corpo["tools"] = [{"google_search": {}}]
+    http = http or httpx.Client(timeout=180)
+    r = http.post(GEMINI_URL.format(modelo=s.gemini_modelo or "gemini-2.5-flash"), json=corpo,
+                  headers={"x-goog-api-key": s.gemini_api_key})
+    if r.status_code >= 400:
+        try:
+            msg = r.json().get("error", {}).get("message", r.text[:300])
+        except ValueError:
+            msg = r.text[:300]
+        raise ErroLLM(f"Gemini: {msg}")
+    dados = r.json()
+    cand = (dados.get("candidates") or [{}])[0]
+    texto = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", []))
+    if not texto:
+        raise ErroLLM(f"Gemini não respondeu (motivo: {cand.get('finishReason') or dados.get('promptFeedback')})")
+    if buscar:  # links das fontes encontradas pela busca do Google
+        fontes = [c.get("web", {}) for c in cand.get("groundingMetadata", {}).get("groundingChunks", [])]
+        fontes = [f for f in fontes if f.get("uri")]
+        if fontes:
+            texto += "\n\nFONTES:\n" + "\n".join(f"- {f.get('title', '')}: {f['uri']}" for f in fontes)
+    u = dados.get("usageMetadata", {})
+    log.info("IA gemini: entrada %s saída %s", u.get("promptTokenCount"), u.get("candidatesTokenCount"))
+    return texto
+
+
+def _gemini_estruturado(sistema: str, pedido: str | list, formato: type[T]) -> T:
+    schema = json.dumps(formato.model_json_schema(), ensure_ascii=False)
+    instr = (f"\n\nResponda SOMENTE com um JSON válido que siga exatamente este JSON Schema "
+             f"(sem comentários, sem markdown):\n{schema}")
+    ultimo_erro: Exception | None = None
+    for _ in range(2):
+        bruto = gemini(sistema + instr, pedido, json_mode=True).strip()
+        bruto = bruto.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        try:
+            return formato.model_validate_json(bruto)
+        except ValidationError as e:
+            ultimo_erro = e
+            log.warning("Gemini devolveu JSON fora do formato; tentando de novo")
+    raise ErroLLM(f"Gemini não seguiu o formato: {ultimo_erro}")
 
 
 def modelo_para(tarefa: str) -> tuple[str, str]:
@@ -65,7 +154,14 @@ def cliente() -> anthropic.Anthropic:
 
 def gerar_estruturado(sistema: str, pedido: str | list, formato: type[T], esforco: str = "",
                       tarefa: str = "leve") -> T:
-    """Uma chamada ao Claude que devolve um objeto Pydantic validado (modelo escolhido pelo modo de gasto)."""
+    """Uma chamada à IA que devolve um objeto Pydantic validado (Gemini ou Claude, conforme Configurações)."""
+    if provedor(tarefa) == "gemini":
+        try:
+            return _gemini_estruturado(sistema, pedido, formato)
+        except Exception as e:  # noqa: BLE001
+            if not settings().anthropic_api_key:
+                raise
+            log.warning("Gemini falhou (%s); usando o Claude de reserva", e)
     modelo, esforco_padrao = modelo_para(tarefa)
     resp = cliente().beta.messages.parse(
         model=modelo,
@@ -88,7 +184,14 @@ def gerar_estruturado(sistema: str, pedido: str | list, formato: type[T], esforc
 
 
 def pesquisar_web(sistema: str, pedido: str, max_buscas: int = 5, tarefa: str = "pesquisa") -> str:
-    """Claude pesquisa na web (ferramenta de busca da Anthropic) e devolve um relatório em texto."""
+    """Pesquisa na web e devolve um relatório em texto (Gemini com busca do Google, ou Claude)."""
+    if provedor(tarefa) == "gemini":
+        try:
+            return gemini(sistema, pedido, buscar=True)
+        except Exception as e:  # noqa: BLE001
+            if not settings().anthropic_api_key:
+                raise
+            log.warning("Pesquisa no Gemini falhou (%s); usando o Claude de reserva", e)
     modelo, esforco = modelo_para(tarefa)
     mensagens: list = [{"role": "user", "content": pedido}]
     ferramentas = [{"type": "web_search_20260318", "name": "web_search", "max_uses": max_buscas}]

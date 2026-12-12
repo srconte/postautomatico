@@ -43,7 +43,7 @@ class ListaTendencias(BaseModel):
 
 
 def cacar(quantidade: int = 6) -> list[Tendencia]:
-    if not settings().tem_claude:
+    if not settings().tem_ia:
         log.warning("Caçador de tendências precisa da ANTHROPIC_API_KEY.")
         return []
     sistema = (

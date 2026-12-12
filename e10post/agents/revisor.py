@@ -17,7 +17,7 @@ class Parecer(BaseModel):
 
 
 def revisar(formato: str, c: Conteudo) -> tuple[Conteudo, Parecer]:
-    if not settings().tem_claude:
+    if not settings().tem_ia:
         return c, Parecer(aprovado=True, problemas=["(modo demonstração: revisão automática desligada)"])
     sistema = (
         "Você é o Revisor de marca e qualidade da E10 Educacional. Seu trabalho é impedir que algo errado "

@@ -133,7 +133,7 @@ async def comecar_salvar(texto: str = Form(...), automatico: str | None = Form(N
         except Exception:
             return voltar("/comecar", "O arquivo do logo não é uma imagem válida.")
     config.salvar_ajustes({"aprovacao_manual": automatico is None})
-    if settings().tem_claude:
+    if settings().tem_ia:
         em_segundo_plano("Diretor de Criação montando tudo a partir do seu texto", diretor.configurar, texto)
         return voltar("/comecar", "Recebido! O Diretor de Criação está trabalhando. Atualize a página em 1–3 minutos.")
     diretor.configurar(texto)
@@ -296,8 +296,8 @@ def atualizar_desempenho(_=Depends(autenticar)):
 
 @app.post("/tendencias")
 def cacar_agora(_=Depends(autenticar)):
-    if not settings().tem_claude:
-        return voltar("/tendencias", "O Caçador precisa da chave do Claude (Configurações).")
+    if not settings().tem_ia:
+        return voltar("/tendencias", "O Caçador precisa de uma IA conectada: Claude ou Gemini (Configurações).")
     em_segundo_plano("Caçador pesquisando tendências na web", cacador.cacar)
     return voltar("/tendencias", "Pesquisando…")
 
@@ -471,12 +471,22 @@ async def salvar_ajustes(request: Request, _=Depends(autenticar)):
     novos = {k: str(f.get(k, "")).strip() for k in
              ("anthropic_api_key", "anthropic_model", "modo_ia", "ig_user_id", "ig_token", "ig_api_base", "url_publica",
               "fuso_horario", "pexels_api_key", "pixabay_api_key", "voz_provedor", "voz_nome", "voz_velocidade",
-              "volume_musica", "elevenlabs_api_key", "elevenlabs_voz_id") if k in f}
+              "volume_musica", "elevenlabs_api_key", "elevenlabs_voz_id", "openai_api_key", "fonte_imagens",
+              "imagens_ia_modelo", "imagens_ia_qualidade", "imagens_ia_limite_dia", "gemini_api_key", "gemini_modelo",
+              "ia_texto", "ia_pesquisa") if k in f}
     novos["modo_teste"] = "modo_teste" in f
     novos["aprovacao_manual"] = "aprovacao_manual" in f
     config.salvar_ajustes(novos)
     hora = datetime.now(settings().fuso).strftime("%H:%M")
     return voltar("/ajustes", f"✅ Configurações salvas às {hora}")
+
+
+@app.get("/imagem-ia-teste")
+def imagem_ia_teste(_=Depends(autenticar)):
+    p = settings().dir_dados / "previa" / "imagem_ia_teste.jpg"
+    if not p.exists():
+        _404()
+    return Response(p.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/voz/exemplo")
@@ -502,6 +512,16 @@ def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
             r = cliente().messages.create(model=settings().anthropic_model, max_tokens=200,
                                           messages=[{"role": "user", "content": "Responda só: Conectado à E10!"}])
             resultado = "✅ Claude respondeu: " + "".join(b.text for b in r.content if b.type == "text")
+        elif qual == "gemini":
+            from .llm import gemini
+            if not settings().gemini_api_key:
+                resultado = "❌ Falta a chave do Gemini"
+            else:
+                resultado = "✅ Gemini respondeu: " + gemini("Responda em uma linha.", "Diga só: Gemini conectado à E10!")[:200]
+        elif qual == "imagem_ia":
+            from .agents import ilustrador
+            ok, msg = ilustrador.testar()
+            resultado = (f"✅ {msg} Veja: /imagem-ia-teste" if ok else f"❌ OpenAI: {msg}")
         elif qual == "pexels":
             from .agents import banco_imagens
             foto = banco_imagens.buscar_foto("sales team meeting")

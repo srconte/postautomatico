@@ -9,7 +9,7 @@ import shutil
 from datetime import date, datetime, timedelta
 
 from . import db
-from .agents import banco_imagens, designer, editor_video, estrategista, locutor, redator, revisor
+from .agents import banco_imagens, designer, editor_video, estrategista, ilustrador, locutor, redator, revisor
 from .config import agenda, marca, settings
 
 log = logging.getLogger(__name__)
@@ -22,6 +22,14 @@ def _pasta(dia: date, nome: str):
 def _busca(slide, i: int, visual: dict) -> str:
     padrao = visual.get("buscas_padrao") or []
     return slide.busca_imagem or (padrao[i % len(padrao)] if padrao else "")
+
+
+def _usar_ia(post: db.Post) -> bool:
+    if not ilustrador.disponivel():
+        return False
+    if settings().fonte_imagens == "misto":
+        return (post.id or 0) % 2 == 0  # metade IA, metade banco de fotos
+    return True
 
 
 def escolher_estilo(post: db.Post) -> str:
@@ -40,7 +48,17 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
     post.conteudo["estilo"] = estilo
 
     fotos: list = []
-    if estilo == "foto" and visual.get("usar_fotos", True) and banco_imagens.disponivel():
+    # Imagem exclusiva criada por IA (OpenAI) para feed, story e capa do carrossel
+    if post.formato in ("feed", "story", "carrossel") and _usar_ia(post) and conteudo.slides:
+        s0 = conteudo.slides[0]
+        cena = getattr(s0, "cena_imagem", "") or s0.busca_imagem or s0.titulo
+        arte = post.conteudo.get("estilo_arte") or ilustrador.escolher_estilo((post.id or 0) * 7 + len(s0.titulo))
+        imagem = ilustrador.gerar(cena, arte)
+        if imagem:
+            estilo = post.conteudo["estilo"] = "foto"
+            post.conteudo["estilo_arte"] = arte
+            fotos = [imagem]
+    if not fotos and estilo == "foto" and visual.get("usar_fotos", True) and banco_imagens.disponivel():
         usadas: set[str] = set()
         qtd = 1 if post.formato == "carrossel" else len(conteudo.slides)
         fotos = [banco_imagens.buscar_foto(_busca(s, i, visual), True, usadas)
@@ -58,7 +76,8 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
         for i, (c, s) in enumerate(zip(cenas, conteudo.slides)):
             fala = getattr(s, "fala", "") or f"{s.titulo}. {s.texto}"
             c.voz = locutor.narrar(fala, pasta / f"voz_{i + 1:02d}.mp3")
-        midias.append(editor_video.montar_cenas(cenas, pasta / "reel.mp4"))
+        trilha = editor_video.escolher_musica(getattr(conteudo, "clima_musica", ""))
+        midias.append(editor_video.montar_cenas(cenas, pasta / "reel.mp4", trilha))
     post.midias = [m.relative_to(settings().dir_midia).as_posix() for m in midias]
     post.titulo, post.legenda = conteudo.titulo, conteudo.legenda
     post.conteudo = {**post.conteudo, **conteudo.model_dump()}
@@ -110,7 +129,7 @@ def refazer_fila(com_ia: bool = False) -> int:
     feitos = 0
     for p in [p for p in pendentes if "copia_do_post" not in p.conteudo]:
         try:
-            if com_ia and settings().tem_claude:
+            if com_ia and settings().tem_ia:
                 refazer_com_ia(p)
             else:
                 renderizar(p, conteudo_do_post(p))
@@ -141,7 +160,7 @@ def refazer_fila(com_ia: bool = False) -> int:
 def conteudo_do_post(post: db.Post) -> redator.Conteudo:
     c = post.conteudo
     return redator.Conteudo(titulo=post.titulo, slides=c.get("slides", []), legenda=post.legenda,
-                            hashtags=c.get("hashtags", []))
+                            hashtags=c.get("hashtags", []), clima_musica=c.get("clima_musica", ""))
 
 
 def importar_reposts(dia: date) -> list[db.Post]:

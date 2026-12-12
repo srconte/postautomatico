@@ -41,6 +41,15 @@ CAMPOS_AJUSTES = {
     "anthropic_api_key": ("ANTHROPIC_API_KEY", ""),
     "anthropic_model": ("ANTHROPIC_MODEL", "claude-opus-5-5"),
     "modo_ia": ("MODO_IA", "economico"),
+    "openai_api_key": ("OPENAI_API_KEY", ""),
+    "gemini_api_key": ("GEMINI_API_KEY", ""),
+    "gemini_modelo": ("GEMINI_MODELO", "gemini-2.5-flash"),
+    "ia_texto": ("IA_TEXTO", "gemini"),
+    "ia_pesquisa": ("IA_PESQUISA", "gemini"),
+    "fonte_imagens": ("FONTE_IMAGENS", "ia"),
+    "imagens_ia_modelo": ("IMAGENS_IA_MODELO", "gpt-image-1-mini"),
+    "imagens_ia_qualidade": ("IMAGENS_IA_QUALIDADE", "medium"),
+    "imagens_ia_limite_dia": ("IMAGENS_IA_LIMITE_DIA", "8"),
     "fuso_horario": ("FUSO_HORARIO", "America/Sao_Paulo"),
     "url_publica": ("URL_PUBLICA", "http://localhost:8000"),
     "aprovacao_manual": ("APROVACAO_MANUAL", True),
@@ -72,7 +81,7 @@ CAMPOS_AJUSTES = {
     "meta_app_secret": ("META_APP_SECRET", ""),
     "ig_token_renovado_em": ("IG_TOKEN_RENOVADO_EM", ""),
 }
-SEGREDOS = {"anthropic_api_key", "ig_token", "meta_app_secret", "elevenlabs_api_key", "pexels_api_key", "pixabay_api_key",
+SEGREDOS = {"anthropic_api_key", "openai_api_key", "gemini_api_key", "ig_token", "meta_app_secret", "elevenlabs_api_key", "pexels_api_key", "pixabay_api_key",
             "youtube_client_secret", "youtube_refresh_token", "tiktok_client_secret", "tiktok_refresh_token"}
 
 
@@ -101,6 +110,15 @@ class Settings:
     ig_username: str = ""
     meta_app_id: str = ""
     modo_ia: str = "economico"
+    openai_api_key: str = ""
+    gemini_api_key: str = ""
+    gemini_modelo: str = "gemini-2.5-flash"
+    ia_texto: str = "gemini"
+    ia_pesquisa: str = "gemini"
+    fonte_imagens: str = "ia"
+    imagens_ia_modelo: str = "gpt-image-1-mini"
+    imagens_ia_qualidade: str = "medium"
+    imagens_ia_limite_dia: str = "8"
     voz_provedor: str = "edge"
     voz_nome: str = "pt-BR-AntonioNeural"
     voz_velocidade: str = "+8%"
@@ -115,6 +133,11 @@ class Settings:
     @property
     def tem_claude(self) -> bool:
         return bool(self.anthropic_api_key)
+
+    @property
+    def tem_ia(self) -> bool:
+        """Alguma IA de texto ligada (Claude ou Gemini)."""
+        return bool(self.anthropic_api_key or self.gemini_api_key)
 
     @property
     def fuso(self) -> ZoneInfo:

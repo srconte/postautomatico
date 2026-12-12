@@ -22,7 +22,8 @@
   </div>
   <div class="card"><h3>🔌 Status</h3>
     <table>
-      <tr><td>Claude (IA)</td><td>{{ '✅ conectado' if s.tem_claude else '⚠️ sem chave (modo demonstração)' }}</td></tr>
+      <tr><td>IA dos textos</td><td>{% if not s.tem_ia %}⚠️ sem chave (modo demonstração){% else %}✅ {{ 'Gemini (grátis)' if s.gemini_api_key and (s.ia_texto=='gemini' or not s.tem_claude) else 'Claude' }}{% endif %}</td></tr>
+      <tr><td>Imagens</td><td>{{ '🎨 IA (OpenAI)' if s.openai_api_key and s.fonte_imagens in ('ia','misto') else ('📷 banco de fotos' if s.pixabay_api_key or s.pexels_api_key else '— fundos da marca') }}</td></tr>
       <tr><td>Instagram</td><td>{{ ('✅ @' ~ s.ig_username) if s.ig_username else ('✅ configurado' if s.ig_user_id and s.ig_token else '⚠️ não conectado') }}</td></tr>
       <tr><td>Fotos/vídeos reais</td><td>{{ '✅ ligado' if s.pixabay_api_key or s.pexels_api_key else '— sem chave (fundos da marca)' }}</td></tr>
       <tr><td>Voz dos vídeos</td><td>{{ {'edge':'🎙️ voz neural grátis','elevenlabs':'🎙️ ElevenLabs','desligado':'— desligada'}.get(s.voz_provedor, s.voz_provedor) }}{{ '' if tem_musica else ' · ⚠️ sem música (envie MP3 em Configurações)' }}</td></tr>

@@ -16,6 +16,9 @@ class Slide(BaseModel):
     texto: str = Field(default="", description="Texto de apoio menor (pode ser vazio)")
     busca_imagem: str = Field(default="", description="2 a 4 palavras EM INGLÊS para achar foto/vídeo de banco "
                               "que combine com esta cena, seguindo a direção de imagem da marca")
+    cena_imagem: str = Field(default="", description="SÓ NO 1º SLIDE de feed/story/carrossel: descrição EM INGLÊS "
+                             "da imagem ideal para ilustrar o post (sujeito, ação, cenário, emoção; 1 a 2 frases). "
+                             "Criativa e chamativa, nada genérico. Sem texto dentro da imagem.")
     fala: str = Field(default="", description="SÓ PARA REEL: o que o locutor fala nesta cena, em português natural "
                       "de conversa (1 ou 2 frases, até 22 palavras). Complementa o texto da tela, não repete igual. "
                       "Sem emojis, sem hashtags. Escreva 'É dez' em vez de 'E10'.")
@@ -26,6 +29,8 @@ class Conteudo(BaseModel):
     slides: list[Slide]
     legenda: str = Field(description="Legenda do post SEM as hashtags")
     hashtags: list[str]
+    clima_musica: str = Field(default="", description="SÓ PARA REEL: clima da trilha, uma palavra entre: "
+                              "animada, motivacional, corporativa, calma, tensa, divertida")
 
 
 REGRAS_FORMATO = {
@@ -44,7 +49,7 @@ REGRAS_FORMATO = {
 
 
 def escrever(p: Pauta) -> Conteudo:
-    if not settings().tem_claude:
+    if not settings().tem_ia:
         return _demo(p)
     m = marca()
     sistema = (
@@ -71,7 +76,8 @@ def escrever(p: Pauta) -> Conteudo:
            if m.get("visual", {}).get("usar_fotos") or m.get("visual", {}).get("usar_videos") else "")
         + f"Chamada padrão da marca: {m.get('chamada_padrao', '')}"
     )
-    return gerar_estruturado(sistema, pedido, Conteudo, tarefa="texto")
+    # vídeos (roteiro + locução + música) ficam com o Claude; textos de posts com o Gemini (se ligado)
+    return gerar_estruturado(sistema, pedido, Conteudo, tarefa="video" if p.formato == "reel" else "texto")
 
 
 # ----------------------------------------------------------------------
@@ -108,7 +114,7 @@ def _demo(p: Pauta) -> Conteudo:
         slides.append(Slide(titulo="Capacite seu time com a E10", texto=m.get("chamada_padrao", ""),
                             fala="Quer o seu time vendendo assim? Fala com a É dez. O link está na bio."))
         return Conteudo(titulo="Pare de vender megas (reel)", slides=slides,
-                        legenda="Qual dessas você já usa? Comenta aqui! 👇", hashtags=tags)
+                        legenda="Qual dessas você já usa? Comenta aqui! 👇", hashtags=tags, clima_musica="motivacional")
     if p.pilar in ("vantagens_e10", "o_que_a_e10_faz"):
         item = random.choice(m.get("vantagens" if p.pilar == "vantagens_e10" else "servicos", ["E10 Educacional"]))
         return Conteudo(titulo=item, slides=[Slide(titulo=item, texto=m.get("chamada_padrao", ""))],
