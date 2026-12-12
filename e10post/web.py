@@ -417,7 +417,8 @@ def _musicas() -> list[str]:
 
 @app.get("/ajustes", response_class=HTMLResponse)
 def pagina_ajustes(request: Request, teste: str = "", _=Depends(autenticar)):
-    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), teste=teste)
+    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(),
+                  salvo_em=config.ajustes_salvos().get("_salvo_em", ""), teste=teste)
 
 
 @app.post("/ajustes")
@@ -429,7 +430,8 @@ async def salvar_ajustes(request: Request, _=Depends(autenticar)):
     novos["modo_teste"] = "modo_teste" in f
     novos["aprovacao_manual"] = "aprovacao_manual" in f
     config.salvar_ajustes(novos)
-    return voltar("/ajustes", "Configurações salvas ✅")
+    hora = datetime.now(settings().fuso).strftime("%H:%M")
+    return voltar("/ajustes", f"✅ Configurações salvas às {hora}")
 
 
 @app.post("/ajustes/testar", response_class=HTMLResponse)
@@ -455,7 +457,8 @@ def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
             resultado = f"✅ Instagram conectado: @{conta.get('username')} · {conta.get('followers_count')} seguidores"
     except Exception as e:  # noqa: BLE001
         resultado = f"❌ Falhou: {e}"
-    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), teste=resultado)
+    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(),
+                  salvo_em=config.ajustes_salvos().get("_salvo_em", ""), teste=resultado)
 
 
 @app.post("/ajustes/instagram", response_class=HTMLResponse)
@@ -465,6 +468,7 @@ def conectar_instagram(request: Request, token: str = Form(...), _=Depends(auten
         conta = descobrir_conta(token)
     except Exception as e:  # noqa: BLE001
         return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(),
+                  salvo_em=config.ajustes_salvos().get("_salvo_em", ""),
                       teste=f"❌ Não consegui conectar: {e}")
     config.salvar_ajustes({**conta, "ig_token": token.strip(),
                            "ig_token_renovado_em": datetime.now(settings().fuso).isoformat()})

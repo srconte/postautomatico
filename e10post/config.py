@@ -143,6 +143,8 @@ def salvar_ajustes(novos: dict) -> None:
         if k in SEGREDOS and not v:
             continue  # campo de segredo vazio = manter o atual
         atuais[k] = v
+    from datetime import datetime
+    atuais["_salvo_em"] = datetime.now(ZoneInfo(atuais.get("fuso_horario") or "America/Sao_Paulo")).isoformat()
     DIR_CONFIG_USUARIO.mkdir(parents=True, exist_ok=True)
     _ARQ_AJUSTES.write_text(json.dumps(atuais, ensure_ascii=False, indent=2), encoding="utf-8")
 

@@ -21,7 +21,9 @@
   {% if s.modo_teste %}<div class="faixa teste">🧪 <b>Modo teste ligado:</b> tudo é gerado, mas nada é publicado de verdade. Desligue em <a href="/ajustes">Configurações</a>.</div>{% endif %}
   {% if not s.tem_claude %}<div class="faixa info">🤖 Claude não conectado: os textos são exemplos fixos. Coloque a chave em <a href="/ajustes">Configurações</a>.</div>{% endif %}
   {% for t in tarefas %}<div class="faixa info">⏳ {{ t }}… (atualize a página em alguns minutos)</div>{% endfor %}
-  {% if msg %}<div class="faixa ok">{{ msg }}</div>{% endif %}
+  {% if msg %}<div class="faixa ok">{{ msg }}</div>
+  <div id="aviso-salvo" class="{{ 'aviso-erro' if msg.startswith('❌') or 'não' in msg.lower()[:12] else '' }}">{{ msg }}</div>
+  <script>setTimeout(()=>{const a=document.getElementById('aviso-salvo'); if(a) a.classList.add('sumir');}, 6000);</script>{% endif %}
   {% block corpo %}{% endblock %}
 </main>
 </body></html>

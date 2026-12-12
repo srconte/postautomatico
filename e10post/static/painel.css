@@ -42,3 +42,10 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;borde
 .sticky{position:sticky;bottom:0;background:var(--fundo);padding:12px 0;border-top:1px solid var(--borda);margin-top:20px}
 .switch{display:flex;gap:10px;align-items:center;font-weight:600;margin:10px 0}.switch input{width:20px;height:20px}
 .mini{font-size:12px;color:var(--suave)}
+
+.selo-ok{display:inline-block;margin-left:8px;padding:2px 10px;border-radius:20px;background:#d4edda;color:#155724;font-size:12px;font-weight:700}
+.selo-falta{display:inline-block;margin-left:8px;padding:2px 10px;border-radius:20px;background:#eef1f6;color:#667085;font-size:12px;font-weight:600}
+#aviso-salvo{position:fixed;right:24px;bottom:24px;z-index:99;background:#198754;color:#fff;padding:16px 22px;border-radius:12px;
+  font-weight:700;font-size:16px;box-shadow:0 8px 24px #0004;max-width:420px;transition:opacity .6s,transform .6s}
+#aviso-salvo.aviso-erro{background:#dc3545}
+#aviso-salvo.sumir{opacity:0;transform:translateY(20px);pointer-events:none}

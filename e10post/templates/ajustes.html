@@ -1,4 +1,10 @@
 {% extends "base.html" %}
+{% macro chave(nome, rotulo, valor, dica) %}
+  <label>{{ rotulo }}
+    {% if valor %}<span class="selo-ok">✅ Salva</span>{% else %}<span class="selo-falta">não configurada</span>{% endif %}</label>
+  <input type="password" name="{{ nome }}" autocomplete="off"
+    placeholder="{{ ('•••••••• termina em ' ~ valor[-4:] ~ ' — para trocar, cole a nova aqui') if valor else dica }}">
+{% endmacro %}
 {% block corpo %}
 <h1>⚙️ Configurações</h1><p class="sub">Chaves, contas e modo de funcionamento. Vale na hora, sem reiniciar.</p>
 <div class="duas">
@@ -7,8 +13,7 @@
   <label class="switch"><input type="checkbox" name="modo_teste" {{ 'checked' if s.modo_teste }}> Modo teste (gera tudo, mas não publica)</label>
   <label class="switch"><input type="checkbox" name="aprovacao_manual" {{ 'checked' if s.aprovacao_manual }}> Aprovação manual (eu aprovo antes de ir ao ar)</label>
   <h3 style="margin-top:22px">🤖 Claude (IA dos agentes)</h3>
-  <label>Chave da API <small>{{ '✅ configurada — deixe vazio para manter' if s.anthropic_api_key else 'crie em platform.claude.com' }}</small></label>
-  <input type="password" name="anthropic_api_key" autocomplete="off" placeholder="sk-ant-...">
+  {{ chave('anthropic_api_key', 'Chave da API do Claude', s.anthropic_api_key, 'cole aqui (crie em platform.claude.com)') }}
   <label>Modelo</label>
   <select name="anthropic_model">{% for mo in ['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5'] %}<option {{ 'selected' if s.anthropic_model==mo }}>{{ mo }}</option>{% endfor %}</select>
   <p class="mini">Opus = melhor qualidade · Sonnet = equilíbrio · Haiku = mais barato</p>
@@ -17,15 +22,14 @@
   <label>Endereço da API</label><input type="text" name="ig_api_base" value="{{ s.ig_api_base }}">
   </details>
   <h3 style="margin-top:22px">📷 Fotos e vídeos reais</h3>
-  <label>Chave do Pixabay <small>{{ '✅ configurada — deixe vazio para manter' if s.pixabay_api_key else 'grátis e na hora: crie conta em pixabay.com e veja a chave em pixabay.com/api/docs' }}</small></label>
-  <input type="password" name="pixabay_api_key" autocomplete="off">
-  <label>Chave do Pexels <small>{{ '✅ configurada' if s.pexels_api_key else '(opcional)' }}</small></label>
-  <input type="password" name="pexels_api_key" autocomplete="off">
+  {{ chave('pixabay_api_key', 'Chave do Pixabay', s.pixabay_api_key, 'cole aqui (grátis em pixabay.com/api/docs)') }}
+  {{ chave('pexels_api_key', 'Chave do Pexels (opcional)', s.pexels_api_key, 'opcional') }}
   <p class="mini">Bancos gratuitos, liberados para uso comercial. Basta um dos dois. Sem chave, as artes usam fundos com as cores da marca.</p>
   <h3 style="margin-top:22px">🌐 Servidor</h3>
   <label>Endereço público do painel <small>(HTTPS — o Instagram baixa as imagens daqui)</small></label><input type="text" name="url_publica" value="{{ s.url_publica }}">
   <label>Fuso horário</label><input type="text" name="fuso_horario" value="{{ s.fuso_horario }}">
-  <div class="sticky"><button class="btn azul">💾 Salvar configurações</button></div>
+  <div class="sticky"><button class="btn azul">💾 Salvar configurações</button>
+    {% if salvo_em %}<span class="mini">Última vez salvo: <b>{{ salvo_em[8:10] }}/{{ salvo_em[5:7] }} às {{ salvo_em[11:16] }}</b></span>{% endif %}</div>
 </form>
 <div>
   <div class="card"><h3>🧪 Testar conexões</h3>
