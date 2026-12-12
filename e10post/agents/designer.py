@@ -224,6 +224,10 @@ def _logo(img: Image.Image, estilo: str):
         d.text((x, y + 10), marca()["nome"].upper(), font=_fonte(40, "ExtraBold"), fill=cor)
 
 
+def _pixels(im: Image.Image):
+    return im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata()
+
+
 def _lum(c) -> float:
     r, g, b = (((v / 255) / 12.92) if v / 255 <= 0.04045 else (((v / 255) + 0.055) / 1.055) ** 2.4 for v in c[:3])
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -232,9 +236,9 @@ def _lum(c) -> float:
 def _pouco_contraste(fundo: Image.Image, logo: Image.Image, x: int, y: int) -> bool:
     """True se boa parte do logo tem cor parecida com o fundo onde ele vai ficar."""
     regiao = fundo.convert("RGB").crop((x, y, x + logo.width, y + logo.height)).resize((40, 16))
-    l_fundo = sum(_lum(p) for p in regiao.getdata()) / (40 * 16)
+    l_fundo = sum(_lum(p) for p in _pixels(regiao)) / (40 * 16)
     pequeno = logo.resize((80, max(1, int(80 * logo.height / logo.width))))
-    opacos = [p for p in pequeno.getdata() if p[3] > 200]
+    opacos = [p for p in _pixels(pequeno) if p[3] > 200]
     if not opacos:
         return False
     parecidos = sum(1 for p in opacos if (max(_lum(p), l_fundo) + 0.05) / (min(_lum(p), l_fundo) + 0.05) < 2.2)

@@ -59,6 +59,9 @@ def iniciar() -> BackgroundScheduler:
     sched = BackgroundScheduler(timezone=s.fuso)
     _programar_horarios(sched)
     sched.add_job(lambda: _seguro("publicar", publicador.publicar_pendentes), "interval", minutes=1, id="publicar")
+    from .platforms.instagram import manter_token_em_dia
+    sched.add_job(lambda: _seguro("token_instagram", manter_token_em_dia), "interval", hours=12, id="token_instagram",
+                  next_run_time=datetime.now(s.fuso))
 
     # Ao iniciar: se ainda não existe nada para hoje, gera agora (recupera dias perdidos)
     hoje = datetime.now(s.fuso).date().isoformat()

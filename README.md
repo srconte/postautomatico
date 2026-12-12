@@ -23,9 +23,12 @@ Se a E10 mudar algo, você só edita o texto e clica de novo.
 Estilos de arte que o Diretor pode escolher (aqui com um logo de exemplo):
 ![Estilos](docs/exemplos/estilos.jpg)
 
-> **Fotos e vídeos reais** vêm do [Pexels](https://www.pexels.com/api/) (gratuito, uso comercial
-> liberado). Crie a chave grátis e cole em **Configurações**. Sem ela, as artes usam fundos
-> com as cores da marca.
+> **Fotos e vídeos reais** vêm do [Pixabay](https://pixabay.com/api/docs/) ou do Pexels (gratuitos,
+> uso comercial liberado). Crie a chave grátis e cole em **Configurações**. Sem ela, as artes usam
+> fundos com as cores da marca.
+>
+> O Claude **não gera** imagem, vídeo, voz nem música: ele cria os textos, roteiros e decisões.
+> Quem desenha as artes e monta os vídeos é o próprio sistema.
 
 ## É um site 🌐
 
@@ -117,20 +120,18 @@ Crie em <https://platform.claude.com> → *API keys* e cole em **Configurações
 (ou em `ANTHROPIC_API_KEY` no `.env`).
 Sem a chave o sistema roda em **modo demonstração** (textos de exemplo fixos).
 
-### 2. Instagram (API oficial da Meta)
-1. A conta do Instagram precisa ser **Profissional (Empresa ou Criador)** e estar
-   **vinculada a uma Página do Facebook**.
-2. Em <https://developers.facebook.com> crie um app (tipo *Empresa*) e adicione o produto
-   **Instagram** (API com login do Facebook).
-3. Gere um token com as permissões: `instagram_basic`, `instagram_content_publish`,
-   `pages_show_list`, `pages_read_engagement` e troque por um **token de longa duração**
-   (ou, melhor, crie um *Usuário do sistema* no Business Manager com token que não expira).
-4. Descubra o `IG_USER_ID`: no Graph API Explorer chame
-   `GET /me/accounts?fields=instagram_business_account` — é o `id` dentro de `instagram_business_account`.
-5. Cole o ID e o token em **Configurações** no painel e clique em **Testar Instagram**.
+### 2. Instagram (só um token, sem Página do Facebook)
+1. A conta do Instagram precisa ser **Profissional** (Empresa ou Criador).
+2. Em <https://developers.facebook.com> → **Criar app** → caso de uso do **Instagram**.
+3. No app: **Instagram → Configuração da API com login do Instagram → Gerar tokens de acesso →
+   Adicionar conta** (entre com o Instagram da E10) → **Gerar token** → copie.
+4. No painel: **Configurações → Conectar o Instagram** → cole o token → **Conectar**.
 
-> A Meta baixa as imagens/vídeos por URL, por isso a VPS precisa de um **domínio com HTTPS**
-> (o Caddy do docker-compose faz o certificado automaticamente).
+O sistema descobre a conta sozinho e **renova o token automaticamente** (ele vence a cada 60 dias).
+O passo a passo detalhado também aparece no próprio painel.
+
+> A Meta baixa as imagens/vídeos por URL, por isso o painel precisa de um **endereço público com HTTPS**
+> (no Nginx Proxy Manager: um Proxy Host apontando para a porta 8010, com SSL ligado).
 
 ### 3. Subir na VPS
 ```bash

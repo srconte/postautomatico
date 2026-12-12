@@ -12,15 +12,16 @@
   <label>Modelo</label>
   <select name="anthropic_model">{% for mo in ['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5'] %}<option {{ 'selected' if s.anthropic_model==mo }}>{{ mo }}</option>{% endfor %}</select>
   <p class="mini">Opus = melhor qualidade · Sonnet = equilíbrio · Haiku = mais barato</p>
-  <h3 style="margin-top:22px">📸 Instagram</h3>
-  <label>ID da conta do Instagram (IG_USER_ID)</label><input type="text" name="ig_user_id" value="{{ s.ig_user_id }}">
-  <label>Token de acesso <small>{{ '✅ configurado — deixe vazio para manter' if s.ig_token else '' }}</small></label>
-  <input type="password" name="ig_token" autocomplete="off">
-  <label>Endereço da API <small>(normalmente não precisa mudar)</small></label><input type="text" name="ig_api_base" value="{{ s.ig_api_base }}">
-  <h3 style="margin-top:22px">📷 Fotos e vídeos reais (Pexels)</h3>
-  <label>Chave da API do Pexels <small>{{ '✅ configurada — deixe vazio para manter' if s.pexels_api_key else 'grátis em pexels.com/api' }}</small></label>
+  <details style="margin-top:22px"><summary class="mini">Instagram — campos técnicos (preenchidos sozinhos ao conectar)</summary>
+  <label>ID da conta</label><input type="text" name="ig_user_id" value="{{ s.ig_user_id }}">
+  <label>Endereço da API</label><input type="text" name="ig_api_base" value="{{ s.ig_api_base }}">
+  </details>
+  <h3 style="margin-top:22px">📷 Fotos e vídeos reais</h3>
+  <label>Chave do Pixabay <small>{{ '✅ configurada — deixe vazio para manter' if s.pixabay_api_key else 'grátis e na hora: crie conta em pixabay.com e veja a chave em pixabay.com/api/docs' }}</small></label>
+  <input type="password" name="pixabay_api_key" autocomplete="off">
+  <label>Chave do Pexels <small>{{ '✅ configurada' if s.pexels_api_key else '(opcional)' }}</small></label>
   <input type="password" name="pexels_api_key" autocomplete="off">
-  <p class="mini">Banco de fotos e vídeos gratuito, liberado para uso comercial. Sem a chave, as artes usam fundos com as cores da marca.</p>
+  <p class="mini">Bancos gratuitos, liberados para uso comercial. Basta um dos dois. Sem chave, as artes usam fundos com as cores da marca.</p>
   <h3 style="margin-top:22px">🌐 Servidor</h3>
   <label>Endereço público do painel <small>(HTTPS — o Instagram baixa as imagens daqui)</small></label><input type="text" name="url_publica" value="{{ s.url_publica }}">
   <label>Fuso horário</label><input type="text" name="fuso_horario" value="{{ s.fuso_horario }}">
@@ -31,9 +32,30 @@
     <form method="post" action="/ajustes/testar" class="linha">
       <button class="btn cinza" name="qual" value="claude">Testar Claude</button>
       <button class="btn cinza" name="qual" value="instagram">Testar Instagram</button>
-      <button class="btn cinza" name="qual" value="pexels">Testar Pexels</button>
+      <button class="btn cinza" name="qual" value="pexels">Testar fotos/vídeos</button>
     </form>
     {% if teste %}<pre style="white-space:pre-wrap;font-size:13px;background:#f6f8fb;padding:10px;border-radius:8px">{{ teste }}</pre>{% endif %}
+  </div>
+  <div class="card" style="margin-top:16px"><h3>📸 Conectar o Instagram</h3>
+    {% if s.ig_username %}<div class="faixa ok">Conectado como <b>@{{ s.ig_username }}</b>{% if s.ig_token_renovado_em %} · token renovado em {{ s.ig_token_renovado_em[8:10] }}/{{ s.ig_token_renovado_em[5:7] }}{% endif %}. O sistema renova o token sozinho.</div>{% endif %}
+    <form method="post" action="/ajustes/instagram">
+      <label>Cole aqui o token <small>(o resto o sistema descobre sozinho)</small></label>
+      <input type="password" name="token" autocomplete="off" required placeholder="IGAA... ou EAA...">
+      <button class="btn azul" style="margin-top:10px">Conectar Instagram</button>
+    </form>
+    <details style="margin-top:12px"><summary><b>Como pegar o token (5 minutos, sem Página do Facebook)</b></summary>
+      <ol style="line-height:1.7;font-size:14px">
+        <li>No app do Instagram: <b>Configurações → Tipo de conta → mudar para conta Profissional</b> (Empresa ou Criador), se ainda não for.</li>
+        <li>Entre em <b>developers.facebook.com</b> com seu Facebook → <b>Meus apps → Criar app</b>.</li>
+        <li>Em “caso de uso”, escolha <b>Gerenciar mensagens e conteúdo no Instagram</b> (ou “Outro” → tipo <b>Empresa</b>).</li>
+        <li>No menu do app: <b>Instagram → Configuração da API com login do Instagram</b>.</li>
+        <li>No item <b>“Gerar tokens de acesso”</b>, clique em <b>Adicionar conta</b> e entre com o Instagram da E10.</li>
+        <li>Clique em <b>Gerar token</b> ao lado da conta, marque que entendeu e <b>copie o token</b>.</li>
+        <li>Cole acima e clique em <b>Conectar Instagram</b>. Pronto.</li>
+      </ol>
+      <p class="mini">Se pedir para a conta ser “testadora”: em <b>Funções do app → Funções → Testadores do Instagram</b> adicione o @ da E10 e aceite o convite no Instagram em
+      Configurações → Apps e sites → Convites de testador. O app pode continuar em modo “Desenvolvimento”: para postar na sua própria conta não precisa de aprovação da Meta.</p>
+    </details>
   </div>
   <div class="card" style="margin-top:16px"><h3>🎵 Músicas de fundo dos Reels</h3>
     <p class="mini">Use só músicas livres de direitos (Biblioteca de Áudio do YouTube, Pixabay Music). Uma é sorteada para cada Reel.</p>

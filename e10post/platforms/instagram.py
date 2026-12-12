@@ -95,3 +95,69 @@ class Instagram(Plataforma):
     def limite_publicacao(self) -> dict:
         """Quantos posts foram feitos nas últimas 24h (limite da API: 100)."""
         return self._req("GET", f"{self.user}/content_publishing_limit", fields="quota_usage,config")
+
+
+# ----------------------------------------------------------------------
+# Conexão simplificada: você cola SÓ o token; o resto o sistema descobre.
+# ----------------------------------------------------------------------
+BASE_INSTAGRAM = "https://graph.instagram.com/v23.0"   # "Login do Instagram" (sem Página do Facebook)
+BASE_FACEBOOK = "https://graph.facebook.com/v23.0"     # "Login do Facebook" (conta ligada a uma Página)
+
+
+def descobrir_conta(token: str, http: httpx.Client | None = None) -> dict:
+    """Descobre ID, @ e tipo de API a partir do token. Devolve {ig_user_id, ig_username, ig_api_base}."""
+    http = http or httpx.Client(timeout=30)
+    token = token.strip()
+    # 1) Token do "Login do Instagram" (o jeito mais fácil, gerado no painel do app da Meta)
+    r = http.get(f"{BASE_INSTAGRAM}/me", params={"fields": "user_id,username,account_type", "access_token": token})
+    if r.status_code == 200 and "error" not in r.json():
+        d = r.json()
+        return {"ig_user_id": str(d.get("user_id") or d["id"]), "ig_username": d.get("username", ""),
+                "ig_api_base": BASE_INSTAGRAM}
+    # 2) Token do "Login do Facebook" (conta Instagram ligada a uma Página)
+    r = http.get(f"{BASE_FACEBOOK}/me/accounts",
+                 params={"fields": "name,instagram_business_account{id,username}", "access_token": token})
+    if r.status_code == 200:
+        for pagina in r.json().get("data", []):
+            ig = pagina.get("instagram_business_account")
+            if ig:
+                return {"ig_user_id": str(ig["id"]), "ig_username": ig.get("username", ""), "ig_api_base": BASE_FACEBOOK}
+        raise ErroInstagram("Token válido, mas nenhuma conta do Instagram Profissional está ligada às suas Páginas.")
+    try:
+        msg = r.json().get("error", {}).get("message", r.text)
+    except Exception:
+        msg = r.text
+    raise ErroInstagram(f"Token não aceito pela Meta: {msg}")
+
+
+def renovar_token(token: str, http: httpx.Client | None = None) -> str | None:
+    """Renova o token do Login do Instagram por mais 60 dias. None se não for desse tipo."""
+    http = http or httpx.Client(timeout=30)
+    r = http.get("https://graph.instagram.com/refresh_access_token",
+                 params={"grant_type": "ig_refresh_token", "access_token": token})
+    if r.status_code == 200 and r.json().get("access_token"):
+        return r.json()["access_token"]
+    log.warning("Renovação do token do Instagram falhou: %s", r.text[:300])
+    return None
+
+
+def manter_token_em_dia() -> None:
+    """Rodado pelo agendador 1x por dia: renova o token se tiver mais de 7 dias."""
+    from datetime import datetime, timedelta
+
+    from ..config import salvar_ajustes
+
+    s = settings()
+    if not s.ig_token or "graph.instagram.com" not in s.ig_api_base:
+        return
+    agora = datetime.now(s.fuso)
+    if s.ig_token_renovado_em:
+        try:
+            if agora - datetime.fromisoformat(s.ig_token_renovado_em) < timedelta(days=7):
+                return
+        except ValueError:
+            pass
+    novo = renovar_token(s.ig_token)
+    if novo:
+        salvar_ajustes({"ig_token": novo, "ig_token_renovado_em": agora.isoformat()})
+        log.info("Token do Instagram renovado por mais 60 dias")

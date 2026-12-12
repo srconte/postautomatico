@@ -19,7 +19,8 @@
   <div class="card"><h3>🔌 Status</h3>
     <table>
       <tr><td>Claude (IA)</td><td>{{ '✅ conectado' if s.tem_claude else '⚠️ sem chave (modo demonstração)' }}</td></tr>
-      <tr><td>Instagram</td><td>{{ '✅ configurado' if s.ig_user_id and s.ig_token else '⚠️ não configurado' }}</td></tr>
+      <tr><td>Instagram</td><td>{{ ('✅ @' ~ s.ig_username) if s.ig_username else ('✅ configurado' if s.ig_user_id and s.ig_token else '⚠️ não conectado') }}</td></tr>
+      <tr><td>Fotos/vídeos reais</td><td>{{ '✅ ligado' if s.pixabay_api_key or s.pexels_api_key else '— sem chave (fundos da marca)' }}</td></tr>
       <tr><td>Publicação</td><td>{{ '🧪 modo teste' if s.modo_teste else '🟢 publicando de verdade' }}</td></tr>
       <tr><td>Aprovação</td><td>{{ '👀 manual (você aprova)' if s.aprovacao_manual else '🤖 automática' }}</td></tr>
       {% for k, v in execucoes.items() %}<tr><td>Próx. {{ {'gerar':'geração','tendencias':'caça de tendências','publicar':'checagem de publicação'}.get(k,k) }}</td><td>{{ v }}</td></tr>{% endfor %}

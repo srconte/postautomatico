@@ -425,7 +425,7 @@ async def salvar_ajustes(request: Request, _=Depends(autenticar)):
     f = await request.form()
     novos = {k: str(f.get(k, "")).strip() for k in
              ("anthropic_api_key", "anthropic_model", "ig_user_id", "ig_token", "ig_api_base", "url_publica",
-              "fuso_horario", "pexels_api_key")}
+              "fuso_horario", "pexels_api_key", "pixabay_api_key")}
     novos["modo_teste"] = "modo_teste" in f
     novos["aprovacao_manual"] = "aprovacao_manual" in f
     config.salvar_ajustes(novos)
@@ -443,7 +443,11 @@ def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
         elif qual == "pexels":
             from .agents import banco_imagens
             foto = banco_imagens.buscar_foto("sales team meeting")
-            resultado = f"✅ Pexels funcionando (foto de teste baixada: {foto.name})" if foto else "❌ Não consegui buscar fotos (confira a chave)"
+            if not banco_imagens.disponivel():
+                resultado = "❌ Nenhuma chave de banco de imagens configurada (Pixabay ou Pexels)"
+            else:
+                resultado = (f"✅ Banco de imagens funcionando ({', '.join(banco_imagens.fornecedores())}) — foto de teste baixada"
+                             if foto else "❌ Não consegui buscar fotos (confira a chave)")
         else:
             from .platforms.instagram import Instagram
             ig = Instagram()
@@ -452,6 +456,19 @@ def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
     except Exception as e:  # noqa: BLE001
         resultado = f"❌ Falhou: {e}"
     return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), teste=resultado)
+
+
+@app.post("/ajustes/instagram", response_class=HTMLResponse)
+def conectar_instagram(request: Request, token: str = Form(...), _=Depends(autenticar)):
+    from .platforms.instagram import descobrir_conta
+    try:
+        conta = descobrir_conta(token)
+    except Exception as e:  # noqa: BLE001
+        return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(),
+                      teste=f"❌ Não consegui conectar: {e}")
+    config.salvar_ajustes({**conta, "ig_token": token.strip(),
+                           "ig_token_renovado_em": datetime.now(settings().fuso).isoformat()})
+    return voltar("/ajustes", f"Instagram conectado: @{conta['ig_username']} ✅")
 
 
 @app.post("/ajustes/musica")

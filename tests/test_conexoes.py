@@ -1,0 +1,95 @@
+"""Instagram só com token + banco de imagens Pixabay (APIs simuladas)."""
+import dataclasses
+from datetime import datetime, timedelta
+
+import httpx
+
+from e10post import config
+from e10post.agents import banco_imagens
+from e10post.config import settings
+from e10post.platforms import instagram
+
+
+def _cliente(responder):
+    return httpx.Client(transport=httpx.MockTransport(responder))
+
+
+def test_descobre_conta_login_do_instagram():
+    def r(req):
+        if req.url.host == "graph.instagram.com" and req.url.path.endswith("/me"):
+            assert req.url.params["access_token"] == "IGAAtoken"
+            return httpx.Response(200, json={"id": "app1", "user_id": "1789", "username": "e10educacional"})
+        return httpx.Response(400, json={"error": {"message": "x"}})
+    c = instagram.descobrir_conta(" IGAAtoken ", _cliente(r))
+    assert c == {"ig_user_id": "1789", "ig_username": "e10educacional", "ig_api_base": instagram.BASE_INSTAGRAM}
+
+
+def test_descobre_conta_login_do_facebook():
+    def r(req):
+        if req.url.host == "graph.instagram.com":
+            return httpx.Response(400, json={"error": {"message": "Invalid OAuth"}})
+        return httpx.Response(200, json={"data": [{"name": "Outra"}, {"name": "E10", "instagram_business_account":
+                                                                     {"id": "555", "username": "e10"}}]})
+    c = instagram.descobrir_conta("EAAtoken", _cliente(r))
+    assert c["ig_user_id"] == "555" and c["ig_api_base"] == instagram.BASE_FACEBOOK
+
+
+def test_token_invalido_da_erro_claro():
+    def r(req):
+        return httpx.Response(400, json={"error": {"message": "Invalid OAuth access token"}})
+    try:
+        instagram.descobrir_conta("ruim", _cliente(r))
+        assert False
+    except instagram.ErroInstagram as e:
+        assert "Invalid OAuth" in str(e)
+
+
+def test_renovacao_automatica_do_token(monkeypatch):
+    config.salvar_ajustes({"ig_token": "antigo", "ig_api_base": instagram.BASE_INSTAGRAM,
+                           "ig_token_renovado_em": (datetime.now(settings().fuso) - timedelta(days=10)).isoformat()})
+    monkeypatch.setattr(instagram, "renovar_token", lambda t, http=None: "novo" if t == "antigo" else None)
+    instagram.manter_token_em_dia()
+    assert settings().ig_token == "novo"
+    # renovado há pouco: não renova de novo
+    monkeypatch.setattr(instagram, "renovar_token", lambda *a, **k: (_ for _ in ()).throw(AssertionError("não devia")))
+    instagram.manter_token_em_dia()
+
+
+def test_tela_conectar_instagram(monkeypatch):
+    from fastapi.testclient import TestClient
+    from e10post.web import app
+    monkeypatch.setattr(instagram, "descobrir_conta", lambda t: {"ig_user_id": "1789", "ig_username": "e10",
+                                                                 "ig_api_base": instagram.BASE_INSTAGRAM})
+    with TestClient(app) as c:
+        r = c.post("/ajustes/instagram", data={"token": "IGAAx"}, auth=("admin", "teste"), follow_redirects=False)
+        assert r.status_code == 303
+        assert "@e10" in c.get("/ajustes", auth=("admin", "teste")).text
+    s = settings()
+    assert (s.ig_user_id, s.ig_token, s.ig_username) == ("1789", "IGAAx", "e10")
+
+
+def test_pixabay_foto_e_video(monkeypatch, tmp_path):
+    real = dataclasses.replace(settings(), pixabay_api_key="k", pexels_api_key="")
+    monkeypatch.setattr(banco_imagens, "settings", lambda: real)
+    pedidos = []
+
+    def falso_get(url, params=None, **kw):
+        pedidos.append((url, params))
+        if url.endswith("/videos/"):
+            return httpx.Response(200, request=httpx.Request("GET", url), json={"hits": [
+                {"id": 1, "duration": 2, "videos": {"large": {"url": "https://v/curto.mp4", "width": 1920, "height": 1080}}},
+                {"id": 2, "duration": 12, "videos": {"large": {"url": "https://v/h.mp4", "width": 1920, "height": 1080},
+                                                     "small": {"url": "https://v/pequeno.mp4", "width": 640, "height": 360}}},
+                {"id": 3, "duration": 9, "videos": {"medium": {"url": "https://v/vert.mp4", "width": 1080, "height": 1920}}}]})
+        return httpx.Response(200, request=httpx.Request("GET", url),
+                              json={"hits": [{"id": 9, "largeImageURL": "https://p/foto.jpg"}]})
+    baixados = []
+    monkeypatch.setattr(banco_imagens.httpx, "get", falso_get)
+    monkeypatch.setattr(banco_imagens, "_baixar", lambda url, ext: baixados.append(url) or tmp_path / f"x{ext}")
+
+    assert banco_imagens.disponivel() and banco_imagens.fornecedores() == ["pixabay"]
+    assert banco_imagens.buscar_foto("sales team") is not None
+    assert baixados[-1] == "https://p/foto.jpg"
+    assert pedidos[0][1]["key"] == "k" and pedidos[0][1]["orientation"] == "vertical"
+    banco_imagens.buscar_video("fiber technician")
+    assert baixados[-1] == "https://v/vert.mp4"  # prefere vertical, ignora curto e baixa resolução

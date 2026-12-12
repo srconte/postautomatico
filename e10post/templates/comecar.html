@@ -30,7 +30,7 @@ Se a E10 mudar algo, é só editar o texto aqui e clicar de novo.</p>
     <p><b>Estilos de arte:</b> {{ (v.estilos or ['gradiente'])|join(', ') }} ·
        <b>Fotos reais:</b> {{ 'sim' if v.usar_fotos else 'não' }} · <b>Vídeos reais:</b> {{ 'sim' if v.usar_videos else 'não' }}</p>
     {% if v.direcao_de_imagem %}<p><b>Direção de imagem:</b> {{ v.direcao_de_imagem }}</p>{% endif %}
-    {% if (v.usar_fotos or v.usar_videos) and not s.pexels_api_key %}<div class="faixa teste">📷 Para usar fotos e vídeos reais, cole a chave grátis do Pexels em <a href="/ajustes">Configurações</a>. Enquanto isso, as artes usam fundos com as cores da marca.</div>{% endif %}
+    {% if (v.usar_fotos or v.usar_videos) and not (s.pexels_api_key or s.pixabay_api_key) %}<div class="faixa teste">📷 Para usar fotos e vídeos reais, cole a chave grátis do Pixabay em <a href="/ajustes">Configurações</a>. Enquanto isso, as artes usam fundos com as cores da marca.</div>{% endif %}
     <p><b>Por dia:</b> {{ grade|length }} posts —
       {% for g in grade %}{{ g.horario }} {{ g.formato }}{{ ', ' if not loop.last }}{% endfor %}</p>
   </div>
