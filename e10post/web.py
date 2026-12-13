@@ -62,6 +62,7 @@ app = FastAPI(title="E10 Post Automático", lifespan=ciclo)
 app.mount("/midia", StaticFiles(directory=settings().dir_midia), name="midia")
 app.mount("/static", StaticFiles(directory=AQUI / "static"), name="static")
 tpl = Jinja2Templates(directory=AQUI / "templates")
+tpl.env.globals["versao_css"] = int((AQUI / "static" / "painel.css").stat().st_mtime)  # navegador pega o CSS novo
 tpl.env.globals["videos_de"] = lambda p: [m for m in p.midias if m.endswith(".mp4")]
 tpl.env.globals["imagens_de"] = lambda p: [m for m in p.midias if m.endswith(".jpg")]
 
