@@ -162,10 +162,32 @@ class YouTube(Plataforma):
                            headers={"Authorization": f"Bearer {token}", "X-Upload-Content-Type": "video/mp4",
                                     "X-Upload-Content-Length": str(tamanho)})
         if r.status_code >= 400 or "location" not in r.headers:
-            raise ErroYouTube(f"YouTube recusou o envio: {r.text[:500]}")
+            raise ErroYouTube(_explicar_envio(r))
         r = self.http.put(r.headers["location"], content=video.read_bytes(),
                           headers={"Authorization": f"Bearer {token}", "Content-Type": "video/mp4"})
         if r.status_code >= 400:
-            raise ErroYouTube(f"Falha enviando o vídeo: {r.text[:500]}")
+            raise ErroYouTube(_explicar_envio(r))
         vid = r.json()["id"]
         return ResultadoPublicacao(id_externo=vid, link=f"https://youtube.com/shorts/{vid}")
+
+
+def _explicar_envio(r: httpx.Response) -> str:
+    """Erro do YouTube em português, com o que fazer."""
+    try:
+        erro = r.json().get("error", {})
+    except ValueError:
+        erro = {}
+    msg = str(erro.get("message", r.text))
+    motivo = " ".join(str(e.get("reason", "")) for e in erro.get("errors", []) if isinstance(e, dict))
+    if "has not been used in project" in msg or "accessNotConfigured" in motivo or "SERVICE_DISABLED" in r.text:
+        return ("YouTube: a 'YouTube Data API v3' está desligada no seu projeto do Google. Abra "
+                "console.cloud.google.com → APIs e serviços → Biblioteca → procure 'YouTube Data API v3' → Ativar "
+                "(no mesmo projeto onde você criou o login). Espere uns 5 minutos e clique em 'Tentar publicar de novo'.")
+    if "quotaExceeded" in motivo or "quota" in msg.lower():
+        return ("YouTube: acabou a cota diária da API (cada envio gasta bastante). Ela volta sozinha à meia-noite "
+                "do horário do Pacífico; clique em 'Tentar publicar de novo' amanhã.")
+    if "uploadLimitExceeded" in motivo:
+        return "YouTube: o canal atingiu o limite de envios do dia. Tente de novo amanhã."
+    if r.status_code == 401 or "invalid_grant" in r.text:
+        return "YouTube: o login venceu. Em 📺 YouTube e TikTok, clique em Conectar YouTube de novo."
+    return f"YouTube recusou o envio: {msg[:400]}"
