@@ -23,7 +23,9 @@
   <p>Custo: <b>{{ usd(c.custo_hoje) }}</b> hoje · <b>{{ usd(c.custo_mes) }}</b> no mês</p>
   {% if c.tokens_mes %}<p class="mini">{{ '{:,}'.format(c.tokens_mes).replace(',', '.') }} {{ 'caracteres narrados' if c.id == 'voz' else 'tokens' }} no mês{% if c.cache_mes %} ({{ (100 * c.cache_mes / c.tokens_mes)|round|int }}% vieram do cache, que custa 10%){% endif %}</p>{% endif %}
   {% if c.ultimo_ok %}<p class="mini">Último sucesso: {{ c.ultimo_ok[8:10] }}/{{ c.ultimo_ok[5:7] }} às {{ c.ultimo_ok[11:16] }}</p>{% endif %}
-  {% if c.cor == 'verm' and c.ultimo_erro %}<p class="mini" style="color:#dc3545">Erro: {{ c.ultimo_erro[:220] }}</p>{% endif %}
+  {% if c.modelo_atual %}<p class="mini">Configurado agora: <b>{{ c.modelo_atual }}</b></p>{% endif %}
+  {% if c.cor == 'verm' and c.ultimo_erro %}<p class="mini" style="color:#dc3545">Erro de {{ c.ultimo_erro_em[8:10] }}/{{ c.ultimo_erro_em[5:7] }} às {{ c.ultimo_erro_em[11:16] }}: {{ c.ultimo_erro[:220] }}</p>
+  <p class="mini">Já corrigiu? Clique em <b>Testar agora</b>: o cartão só muda depois de uma chamada nova.</p>{% endif %}
   {% if c.id in ('gemini', 'claude') %}<form method="post" action="/ajustes/testar"><input type="hidden" name="qual" value="{{ 'gemini' if c.id == 'gemini' else 'claude' }}"><button class="btn cinza">Testar agora</button></form>{% elif c.id == 'openai' %}<form method="post" action="/ajustes/testar"><input type="hidden" name="qual" value="imagem_ia"><button class="btn cinza">Testar agora</button></form>{% endif %}
 </div>{% endfor %}</div>
 
