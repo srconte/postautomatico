@@ -39,7 +39,8 @@ class Instagram(Plataforma):
         dados = r.json() if r.content else {}
         if r.status_code >= 400 or "error" in dados:
             erro = dados.get("error", {})
-            raise ErroInstagram(f"{erro.get('message', r.text)} (código {erro.get('code')})")
+            msg = f"{erro.get('message', r.text)} (código {erro.get('code')})"
+            raise ErroInstagram(msg + explicar(erro))
         return dados
 
     def _container(self, **params) -> str:
@@ -232,3 +233,24 @@ def manter_token_em_dia() -> None:
     if novo:
         salvar_ajustes({"ig_token": novo, "ig_token_renovado_em": agora.isoformat()})
         log.info("Token do Instagram renovado por mais 60 dias")
+
+
+def explicar(erro: dict) -> str:
+    """Traduz os erros mais comuns da Meta para o que fazer."""
+    msg, cod = str(erro.get("message", "")).lower(), erro.get("code")
+    if "api access blocked" in msg or (cod == 200 and "blocked" in msg):
+        return (" → A Meta bloqueou o acesso do seu APP (não é o post). Entre em developers.facebook.com → seu app e "
+                "veja o aviso no topo: costuma ser a 'Verificação de uso de dados' anual pendente, o app restrito por "
+                "política, ou o app em modo Desenvolvimento sem a sua conta como administrador. Depois de resolver, "
+                "clique em 'Tentar publicar de novo'.")
+    if cod == 190 or "access token" in msg or "session has expired" in msg:
+        return " → O token do Instagram venceu ou foi trocado. Gere um novo e cole em Configurações."
+    if cod == 10 or cod == 200 and "permission" in msg:
+        return (" → Falta permissão no token (instagram_content_publish / instagram_basic / pages_show_list). "
+                "Gere o token de novo marcando essas permissões.")
+    if cod == 9004 or "media" in msg and ("url" in msg or "download" in msg):
+        return (" → O Instagram não conseguiu baixar a imagem/vídeo do seu servidor. Confira em Configurações se o "
+                "'Endereço público do painel' abre de fora (no celular, com o Wi-Fi desligado).")
+    if cod == 4 or cod == 17 or cod == 32 or "rate limit" in msg or "request limit" in msg:
+        return " → Limite de chamadas da Meta. Espere 1 hora e tente de novo."
+    return ""
