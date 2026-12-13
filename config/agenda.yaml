@@ -27,18 +27,21 @@ pilares:
   chamada_acao: {nome: "Chamada para ação", carrossel: false, descricao: "Story de chamada para ação: conversar com a E10 / conhecer os treinamentos."}
 
 instagram:
+  # Agenda recomendada (pesquisa 2026, público B2B). "dias" é opcional: sem ele, vale todo dia.
   # Posts de feed: o "pilar" roda em sequência a cada dia
   feed:
-    - horario: "11:30"
-      pilares_rotativos: [vantagens_e10, dica_vendas_carrossel, frase_vendas, o_que_a_e10_faz, dica_vendas_carrossel, frase_vendas, telecom_curiosidade]
+    - horario: "12:00"
+      dias: [seg, ter, qua, qui]
+      pilares_rotativos: [dica_vendas_carrossel, vantagens_e10, dica_vendas_carrossel, telecom_curiosidade, o_que_a_e10_faz, frase_vendas]
   reels:
     - horario: "18:30"
+      dias: [ter, qua, qui, sex]
       pilares_rotativos: [dica_vendas_video, tendencia_telecom, vantagens_e10_video]
   stories:
-    - { horario: "08:30", pilar: frase_vendas }
-    - { horario: "12:30", pilar: dica_rapida }
-    - { horario: "15:30", pilar: o_que_a_e10_faz }
-    - { horario: "20:00", pilar: chamada_acao }
+    - { horario: "08:30", dias: [seg, ter, qua, qui, sex], pilar: frase_vendas }
+    - { horario: "10:30", dias: [sab], pilar: dica_rapida }
+    - { horario: "12:30", dias: [seg, ter, qua, qui, sex], pilar: dica_rapida }
+    - { horario: "19:30", dias: [seg, ter, qua, qui, sex], pilar: chamada_acao }
 
 # YouTube Shorts e TikTok: só vídeo. "reaproveitar_reel: true" posta o mesmo Reel do dia;
 # false cria um vídeo diferente só para a plataforma.

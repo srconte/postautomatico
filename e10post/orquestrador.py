@@ -192,7 +192,31 @@ def produzir(pauta: estrategista.Pauta, dia: date) -> db.Post:
                              conteudo={"tema": pauta.tema, "angulo": pauta.angulo, "referencia": pauta.referencia,
                                        "inspiracao": pauta.inspiracao, "ia_texto": quem}))
     _status_pos_revisao(post, parecer)
-    return renderizar(post, conteudo)
+    return _renderizar_ou_marcar(post, conteudo)
+
+
+def _renderizar_ou_marcar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
+    """Se a arte/vídeo falhar, o post fica como ERRO (com o motivo), e não como um rascunho vazio."""
+    try:
+        return renderizar(post, conteudo)
+    except Exception as e:
+        post.conteudo = {**post.conteudo, **conteudo.model_dump()}
+        post.titulo, post.legenda = conteudo.titulo, conteudo.legenda
+        post.status, post.midias = db.ERRO, []
+        post.erro = f"Não consegui criar a {'arte' if post.formato != 'reel' else 'mídia do vídeo'}: " \
+                    f"{type(e).__name__}: {str(e)[:300]}. Clique em “Tentar criar de novo”."
+        db.salvar(post)
+        raise
+
+
+def refazer_midia(post: db.Post) -> db.Post:
+    """Tenta de novo criar a arte/vídeo de um post que ficou sem mídia (mesmo texto)."""
+    post.erro = ""
+    post = _renderizar_ou_marcar(post, conteudo_do_post(post))
+    if post.status == db.ERRO or post.status == db.RASCUNHO:
+        post.status = db.AGUARDANDO if settings().aprovacao_manual else db.APROVADO
+        post = db.salvar(post)
+    return post
 
 
 def refazer_com_ia(post: db.Post, instrucao: str = "") -> db.Post:
@@ -317,7 +341,17 @@ def gerar_dia(dia: date | None = None, incluir_passados: bool = False) -> list[d
     for n_item, pauta in enumerate(ordem, start=1):
         progresso.etapa(f"{pauta.horario} · {_nome_pauta(pauta)} ({n_item} de {len(ordem)})", n_item - 1)
         quando = estrategista.horario_para_iso(dia, pauta.horario)
-        if db.existe_no_dia(pauta.plataforma, pauta.formato, quando):
+        existente = db.buscar_no_dia(pauta.plataforma, pauta.formato, quando)
+        if existente and not existente.midias and existente.status != db.PUBLICADO and not pauta.reaproveitar:
+            # ficou sem imagem/vídeo (falhou antes): tenta criar a mídia de novo, com o mesmo texto
+            try:
+                feitos.append(refazer_midia(existente))
+                anotar(pauta, "criado", "mídia refeita (tinha falhado antes)")
+            except Exception as e:
+                log.exception("Falha refazendo a mídia do post %s", existente.id)
+                anotar(pauta, "erro", f"{type(e).__name__}: {e}")
+            continue
+        if existente:
             anotar(pauta, "ja_existia")
             continue
         if not incluir_passados and datetime.fromisoformat(quando) < agora:

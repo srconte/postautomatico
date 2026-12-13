@@ -160,6 +160,15 @@ def prontos_para_publicar(agora_iso: str) -> list[Post]:
         return [Post.de_linha(r) for r in rs.fetchall()]
 
 
+def buscar_no_dia(plataforma: str, formato: str, agendado_para: str) -> Post | None:
+    with conexao() as con:
+        r = con.execute(
+            "SELECT * FROM posts WHERE plataforma=? AND formato=? AND agendado_para=? AND status!=? ORDER BY id DESC",
+            (plataforma, formato, agendado_para, REJEITADO),
+        ).fetchone()
+    return Post.de_linha(r) if r else None
+
+
 def existe_no_dia(plataforma: str, formato: str, agendado_para: str) -> bool:
     with conexao() as con:
         r = con.execute(

@@ -207,6 +207,10 @@ def fila(request: Request, status: str | None = None, _=Depends(autenticar)):
 @app.post("/post/{pid}/rapido")
 def acao_rapida(pid: int, acao: str = Form(...), _=Depends(autenticar)):
     p = db.buscar(pid) or _404()
+    if acao == "refazer_midia":
+        from .orquestrador import refazer_midia
+        em_segundo_plano(f"Criando de novo a mídia do post #{pid}", refazer_midia, p)
+        return voltar("/fila", "⏳ Criando de novo. Acompanhe na barra lá em cima.")
     if acao == "rejeitar":
         p.status = db.REJEITADO
         db.salvar(p)
@@ -429,6 +433,33 @@ def _hora_ok(h: str) -> bool:
     return bool(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", h or ""))
 
 
+@app.post("/agenda/recomendada")
+def agenda_recomendada(_=Depends(autenticar)):
+    """Aplica os dias/horários/quantidades recomendados (mantém os tipos que você criou e o resto da rotina)."""
+    import copy
+    rec = copy.deepcopy(config.AGENDA_RECOMENDADA)
+    ag = dict(agenda())
+    validos = set(pilares())
+    for sec in rec["instagram"].values():
+        for s in sec:
+            if "pilares_rotativos" in s:
+                s["pilares_rotativos"] = [x for x in s["pilares_rotativos"] if x in validos] or [next(iter(validos))]
+            elif s.get("pilar") not in validos:
+                s["pilar"] = next(iter(validos))
+    ag["instagram"] = rec["instagram"]
+    ag["motion"] = {**config.config_motion(), **rec["motion"]}
+    for plat in ("youtube", "tiktok"):
+        cfg = dict(ag.get(plat) or {})
+        videos = [dict(v) for v in (cfg.get("videos") or [{"reaproveitar_reel": True}])][:1]
+        videos[0]["horario"] = rec[plat]["horario"]
+        cfg["videos"] = videos
+        ag[plat] = cfg
+    ag["hora_tendencias"], ag["hora_geracao"] = "12:00", "14:00"
+    config.salvar_agenda(ag)
+    agendador.reprogramar()
+    return voltar("/agenda", "⭐ Agenda recomendada aplicada ✅ Veja abaixo quanto sai por dia, semana e mês.")
+
+
 @app.post("/agenda")
 def salvar_agenda(dados: str = Form(...), _=Depends(autenticar)):
     novo = json.loads(dados)
@@ -440,12 +471,19 @@ def salvar_agenda(dados: str = Form(...), _=Depends(autenticar)):
         ag["frequencia_tendencias"] = novo["frequencia_tendencias"]
     validos = set(pilares())
     ig = novo.get("instagram", {})
+    from .agents.estrategista import DIAS_SEMANA
+
+    def dias(s):  # todos os dias marcados = vale todo dia (não guarda a lista)
+        d = [x for x in DIAS_SEMANA if x in (s.get("dias") or DIAS_SEMANA)]
+        return {} if len(d) == 7 else {"dias": d}
     ag["instagram"] = {
-        "feed": [{"horario": s["horario"], "pilares_rotativos": [x for x in s.get("pilares_rotativos", []) if x in validos]}
+        "feed": [{"horario": s["horario"], **dias(s),
+                  "pilares_rotativos": [x for x in s.get("pilares_rotativos", []) if x in validos]}
                  for s in ig.get("feed", []) if _hora_ok(s.get("horario")) and s.get("pilares_rotativos")],
-        "reels": [{"horario": s["horario"], "pilares_rotativos": [x for x in s.get("pilares_rotativos", []) if x in validos]}
+        "reels": [{"horario": s["horario"], **dias(s),
+                   "pilares_rotativos": [x for x in s.get("pilares_rotativos", []) if x in validos]}
                   for s in ig.get("reels", []) if _hora_ok(s.get("horario")) and s.get("pilares_rotativos")],
-        "stories": [{"horario": s["horario"], "pilar": s["pilar"]}
+        "stories": [{"horario": s["horario"], **dias(s), "pilar": s["pilar"]}
                     for s in ig.get("stories", []) if _hora_ok(s.get("horario")) and s.get("pilar") in validos],
     }
     for sec in ag["instagram"].values():

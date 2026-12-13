@@ -46,7 +46,10 @@ def _formato_feed(pilar: str) -> str:
 
 def montar_grade(dia: date) -> list[Pauta]:
     """Converte a agenda.yaml nos slots do dia (sem LLM)."""
+    hoje = DIAS_SEMANA[dia.weekday()]
     ag = agenda().get("instagram", {})
+    ag = {sec: [s for s in ag.get(sec, []) if not s.get("dias") or hoje in s["dias"]]
+          for sec in ("feed", "reels", "stories")}  # cada horário pode valer só em alguns dias da semana
     n = dia.toordinal()
     grade: list[Pauta] = []
     for slot in ag.get("feed", []):
@@ -65,11 +68,14 @@ def montar_grade(dia: date) -> list[Pauta]:
         grade.append(Pauta(plataforma="instagram", formato="story", pilar=slot["pilar"], horario=slot["horario"]))
     # YouTube Shorts e TikTok (só vídeo)
     rotacao = [x for s in ag.get("reels", []) for x in s.get("pilares_rotativos", [])] or ["dica_vendas_video"]
+    tem_reel = any(p.formato == "reel" for p in grade)
     for plat in PLATAFORMAS_VIDEO:
         cfg = agenda().get(plat, {}) or {}
         if not cfg.get("ativo"):
             continue
         for i, slot in enumerate(cfg.get("videos") or cfg.get("shorts") or []):
+            if slot.get("reaproveitar_reel", True) and not tem_reel:
+                continue  # dia sem Reel: não há vídeo para copiar
             grade.append(Pauta(plataforma=plat, formato="reel", pilar=rotacao[(n + i + 1) % len(rotacao)],
                                horario=slot["horario"], reaproveitar=bool(slot.get("reaproveitar_reel", True))))
     return grade

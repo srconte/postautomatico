@@ -16,7 +16,8 @@ def test_motion_2x_por_semana_no_lugar_do_reel():
     semana = [estrategista.montar_grade(inicio + timedelta(i)) for i in range(7)]
     motion = [[p for p in g if config.e_motion(p.pilar)] for g in semana]
     assert [len(m) for m in motion] == [0, 1, 0, 0, 1, 0, 0]  # terça e sexta
-    assert all(sum(p.formato == "reel" for p in g) == 1 for g in semana)  # substitui o reel, não soma
+    # substitui o reel, não soma (agenda padrão: reels de terça a sexta)
+    assert [sum(p.formato == "reel" for p in g) for g in semana] == [0, 1, 1, 1, 1, 0, 0]
     # o assunto muda a cada vídeo
     assert motion[1][0].pilar != motion[4][0].pilar
 

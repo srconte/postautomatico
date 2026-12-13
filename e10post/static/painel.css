@@ -59,3 +59,5 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;borde
 .progresso.feito .prog-barra div{background:#27ae60}
 .prog-etapa{font-size:13px;margin-top:8px;color:#333}
 .prog-etapa small{color:#777}
+.sem-midia{background:#fff6e5;border:1px dashed #f0b44c;border-radius:10px;padding:16px;margin:6px 0;font-size:14px}
+.sem-midia form{margin-top:10px}

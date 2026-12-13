@@ -7,6 +7,8 @@
   {% if video %}<video src="/midia/{{ video[0] }}" controls preload="metadata"></video>
   {% elif imgs %}<a href="/post/{{ p.id }}"><img class="prev" src="/midia/{{ imgs[0] }}"></a>
     {% if imgs|length > 1 %}<div class="thumbs">{% for i in imgs[1:] %}<img src="/midia/{{ i }}">{% endfor %}</div>{% endif %}
+  {% else %}<div class="sem-midia">⚠️ Este post ficou sem {{ 'vídeo' if p.formato == 'reel' or p.plataforma != 'instagram' else 'imagem' }}: a criação falhou.
+    <form method="post" action="/post/{{ p.id }}/rapido"><button class="btn azul" name="acao" value="refazer_midia">🔁 Tentar criar de novo</button></form></div>
   {% endif %}
   {% if p.revisao %}<div class="aviso">{{ p.revisao }}</div>{% endif %}
   {% if p.erro %}<div class="erro">{{ p.erro }}</div>{% endif %}
@@ -14,11 +16,11 @@
   <form method="post" action="/post/{{ p.id }}/rapido" style="margin-top:10px">
     <a class="btn cinza" href="/post/{{ p.id }}">✏️ Editar</a>
     {% if simulado %}<button class="btn azul" name="acao" value="agora" onclick="return confirm('Publicar de verdade no Instagram agora?')">Publicar de verdade</button>{% endif %}
-    {% if p.status != 'publicado' %}
+    {% if p.status != 'publicado' and (video or imgs) %}
     {% if p.status != 'aprovado' %}<button class="btn verde" name="acao" value="aprovar">Aprovar</button>{% endif %}
     <button class="btn azul" name="acao" value="agora" onclick="return confirm('Publicar agora?')">Publicar agora</button>
-    {% if p.status != 'rejeitado' %}<button class="btn verm" name="acao" value="rejeitar">Rejeitar</button>{% endif %}
     {% endif %}
+    {% if p.status not in ('publicado', 'rejeitado') %}<button class="btn verm" name="acao" value="rejeitar">Rejeitar</button>{% endif %}
   </form>
 </div>
 {% endmacro %}

@@ -34,9 +34,9 @@ def _video(tmp_path):
 
 
 def test_grade_inclui_youtube_e_tiktok_so_quando_ligados():
-    assert all(p.plataforma == "instagram" for p in estrategista.montar_grade(date(2030, 2, 4)))
+    assert all(p.plataforma == "instagram" for p in estrategista.montar_grade(date(2030, 2, 6)))
     _ligar("youtube", "tiktok")
-    extras = [p for p in estrategista.montar_grade(date(2030, 2, 4)) if p.plataforma != "instagram"]
+    extras = [p for p in estrategista.montar_grade(date(2030, 2, 6)) if p.plataforma != "instagram"]
     assert {p.plataforma for p in extras} == {"youtube", "tiktok"}
     assert all(p.reaproveitar and p.formato == "reel" for p in extras)
 

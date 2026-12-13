@@ -260,6 +260,28 @@ def salvar_agenda(dados: dict) -> None:
     _salvar_yaml("agenda.yaml", dados)
 
 
+# Agenda recomendada (pesquisa de 2026, público B2B: vendedores e gestores de provedores no Brasil).
+# Feed no horário comercial/almoço de seg a qui; Reels no fim da tarde (qua/qui são os dias mais fortes
+# no Instagram; sexta 16h-19h é o melhor horário de Shorts); stories todo dia útil; fim de semana leve.
+UTEIS = ["seg", "ter", "qua", "qui", "sex"]
+AGENDA_RECOMENDADA = {
+    "instagram": {
+        "feed": [{"horario": "12:00", "dias": ["seg", "ter", "qua", "qui"],
+                  "pilares_rotativos": ["dica_vendas_carrossel", "vantagens_e10", "dica_vendas_carrossel",
+                                        "telecom_curiosidade", "o_que_a_e10_faz", "frase_vendas"]}],
+        "reels": [{"horario": "18:30", "dias": ["ter", "qua", "qui", "sex"],
+                   "pilares_rotativos": ["dica_vendas_video", "tendencia_telecom", "vantagens_e10_video"]}],
+        "stories": [{"horario": "08:30", "dias": UTEIS, "pilar": "frase_vendas"},
+                    {"horario": "12:30", "dias": UTEIS, "pilar": "dica_rapida"},
+                    {"horario": "19:30", "dias": UTEIS, "pilar": "chamada_acao"},
+                    {"horario": "10:30", "dias": ["sab"], "pilar": "dica_rapida"}],
+    },
+    "motion": {"ativo": True, "horario": "18:30", "dias": ["ter", "sex"]},
+    "youtube": {"horario": "19:00"},
+    "tiktok": {"horario": "19:30"},
+}
+
+
 # Vídeos animados (motion graphics): roteiro mais caprichado, 2x por semana por padrão
 PILARES_MOTION = {
     "motion_estatistica": {"nome": "Motion: estatística de vendas", "motion": True, "carrossel": False,

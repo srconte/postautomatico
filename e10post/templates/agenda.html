@@ -2,6 +2,15 @@
 {% block corpo %}
 <h1>🗓️ Agenda e horários</h1>
 <p class="sub">Defina quantos posts por dia, em que horário e que tipo de conteúdo. Nos horários com vários tipos marcados, o sistema <b>alterna</b> um por dia.</p>
+<div class="card" style="margin-bottom:16px;background:#f5f9ff">
+  <h3>⭐ Agenda recomendada (pesquisa 2026, para o seu público)</h3>
+  <p class="mini">Feed de <b>seg a qui às 12:00</b> (almoço, quando vendedor e gestor olham o celular) · Reels <b>ter, qua, qui e sex às 18:30</b>
+  (qua/qui são os dias mais fortes de Reels; sexta 16h–19h é o melhor horário de Shorts), 2 deles animados (ter e sex) ·
+  Stories <b>08:30, 12:30 e 19:30 nos dias úteis</b> e 1 no sábado · YouTube às 19:00 com o mesmo vídeo · domingo de folga.
+  Menos posts, mais caprichados: postar demais derruba o alcance de cada post.</p>
+  <form method="post" action="/agenda/recomendada" onsubmit="return confirm('Trocar os horários atuais pela agenda recomendada? Os tipos de conteúdo que você criou continuam.')">
+    <button class="btn azul">⭐ Usar a agenda recomendada</button></form>
+</div>
 <form method="post" id="form-agenda">
 <input type="hidden" name="dados" id="dados">
 <div class="card"><h3>⏰ Rotina dos agentes</h3>
@@ -38,6 +47,7 @@
 </form>
 <script>
 const AG = {{ agenda_json|safe }};
+const DIAS = [['seg','Seg'],['ter','Ter'],['qua','Qua'],['qui','Qui'],['sex','Sex'],['sab','Sáb'],['dom','Dom']];
 const PIL = {{ pilares_json|safe }};
 const ig = AG.instagram = AG.instagram || {};
 ['feed','reels','stories'].forEach(k=> ig[k] = ig[k] || []);
@@ -56,9 +66,16 @@ function render(sec){
       h += '<div class="chips" style="flex:1">' + Object.entries(PIL).map(([k,p])=>
         `<label><input type="checkbox" ${sel.includes(k)?'checked':''} onchange="toggle('${sec}',${i},'${k}',this.checked)">${p.nome||k}${p.carrossel?' <span class=mini>(carrossel)</span>':''}</label>`).join('') + '</div>';
     }
+    const ds = slot.dias || DIAS.map(x=>x[0]);
+    h += '<div class="mini" style="width:100%">Dias: ' + DIAS.map(([k,n])=>
+      `<label style="display:inline-block;margin-right:8px"><input type="checkbox" ${ds.includes(k)?'checked':''} onchange="dia('${sec}',${i},'${k}',this.checked)"> ${n}</label>`).join('') + '</div>';
     h += `<button type="button" class="btn verm" onclick="ig['${sec}'].splice(${i},1);render('${sec}')">remover</button>`;
     d.innerHTML = h; box.appendChild(d);
   });
+}
+function dia(sec,i,k,on){
+  const s = ig[sec][i]; const l = s.dias = s.dias || DIAS.map(x=>x[0]);
+  if (on && !l.includes(k)) l.push(k); if (!on && l.includes(k)) l.splice(l.indexOf(k),1);
 }
 function toggle(sec,i,k,on){
   const l = ig[sec][i].pilares_rotativos = ig[sec][i].pilares_rotativos || [];
@@ -71,7 +88,6 @@ function add(sec){
 }
 ['feed','reels','stories'].forEach(render);
 const MO = AG.motion = AG.motion || {};
-const DIAS = [['seg','Seg'],['ter','Ter'],['qua','Qua'],['qui','Qui'],['sex','Sex'],['sab','Sáb'],['dom','Dom']];
 document.getElementById('motion_ativo').checked = !!MO.ativo;
 document.getElementById('motion_horario').value = MO.horario || '18:30';
 document.getElementById('motion_dias').innerHTML = DIAS.map(([k,n])=>

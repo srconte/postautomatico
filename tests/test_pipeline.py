@@ -13,16 +13,16 @@ from e10post.platforms.instagram import Instagram
 
 
 def test_grade_do_dia_segue_agenda():
-    g = estrategista.montar_grade(date(2026, 12, 12))
+    g = estrategista.montar_grade(date(2026, 12, 16))  # quarta
     formatos = [p.formato for p in g]
-    assert formatos.count("story") == 4
+    assert formatos.count("story") == 3
     assert formatos.count("reel") == 1
     assert sum(f in ("feed", "carrossel") for f in formatos) == 1
 
 
 def test_gera_dia_completo_com_midias():
-    posts = gerar_dia(date(2030, 1, 7), incluir_passados=True)
-    assert len(posts) == 6
+    posts = gerar_dia(date(2030, 1, 9), incluir_passados=True)
+    assert len(posts) == 5
     for p in posts:
         assert p.status == db.AGUARDANDO  # aprovação manual ligada
         for m in p.midias:
@@ -33,7 +33,7 @@ def test_gera_dia_completo_com_midias():
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(mp4)]))
     assert dur > 5
     # rodar de novo não duplica
-    assert gerar_dia(date(2030, 1, 7), incluir_passados=True) == []
+    assert gerar_dia(date(2030, 1, 9), incluir_passados=True) == []
 
 
 def test_publicacao_modo_teste():
