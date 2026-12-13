@@ -7,7 +7,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field
 
 from .. import db
-from ..config import agenda, pilares, settings
+from ..config import agenda, config_motion, pilares, settings
 from ..llm import gerar_estruturado
 from .base import contexto_marca, descricao_pilar
 
@@ -53,9 +53,14 @@ def montar_grade(dia: date) -> list[Pauta]:
         lista = slot.get("pilares_rotativos") or ["frase_vendas"]
         pilar = lista[n % len(lista)]
         grade.append(Pauta(plataforma="instagram", formato=_formato_feed(pilar), pilar=pilar, horario=slot["horario"]))
+    motion = motion_do_dia(dia)
     for slot in ag.get("reels", []):
+        if motion and slot["horario"] == motion.horario:
+            continue  # dia de vídeo animado: ele ocupa o lugar do Reel desse horário
         lista = slot.get("pilares_rotativos") or ["dica_vendas_video"]
         grade.append(Pauta(plataforma="instagram", formato="reel", pilar=lista[n % len(lista)], horario=slot["horario"]))
+    if motion:
+        grade.append(motion)
     for slot in ag.get("stories", []):
         grade.append(Pauta(plataforma="instagram", formato="story", pilar=slot["pilar"], horario=slot["horario"]))
     # YouTube Shorts e TikTok (só vídeo)
@@ -71,6 +76,20 @@ def montar_grade(dia: date) -> list[Pauta]:
 
 
 PLATAFORMAS_VIDEO = ("youtube", "tiktok")
+DIAS_SEMANA = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"]
+
+
+def motion_do_dia(dia: date) -> Pauta | None:
+    """Vídeo animado (motion graphics) nos dias escolhidos; o assunto roda a cada vídeo."""
+    cfg = config_motion()
+    dias = [d for d in cfg.get("dias", []) if d in DIAS_SEMANA]
+    lista = [p for p in cfg.get("pilares_rotativos", []) if p in pilares()]
+    if not cfg.get("ativo") or not dias or not lista or DIAS_SEMANA[dia.weekday()] not in dias:
+        return None
+    ordem = sorted(dias, key=DIAS_SEMANA.index)
+    numero = (dia.toordinal() // 7) * len(ordem) + ordem.index(DIAS_SEMANA[dia.weekday()])
+    return Pauta(plataforma="instagram", formato="reel", pilar=lista[numero % len(lista)],
+                 horario=cfg.get("horario") or "18:30")
 
 
 def planejar(dia: date) -> list[Pauta]:

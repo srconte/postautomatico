@@ -183,6 +183,14 @@ Menu **📊 Uso das IAs** responde 3 perguntas:
 
 O Início mostra o gasto do mês.
 
+
+## 🎞️ Vídeos animados (motion graphics)
+
+O vídeo mais caprichado da semana (padrão: **terça e sexta às 18:30**, no lugar do Reel desse horário). Tudo é animado nas cores e no logo da marca, com locução e música:
+contador de estatística, listas com ✓, método em etapas (SPIN), conversa cliente x vendedor (quebra de objeção), certo x errado (pitch), storytelling com foto, frase de impacto e chamada final.
+Assuntos em rodízio: SPIN Selling, quebra de objeção, estatísticas, storytelling, rapport, pitch, dicas. O roteiro é escrito pelo Claude Sonnet (fica ~US$ 0,05 por vídeo).
+Configure em **🗓️ Agenda → Vídeos animados**. A mesma tela mostra **quantos posts saem por dia, semana e mês**.
+
 ## Voz e música dos vídeos
 Cada Reel tem **locução** (o Redator escreve a fala de cada cena) e **música de fundo**.
 - Voz padrão: neural da Microsoft, grátis (Antônio, Francisca, Thalita, Macério). Opcional: ElevenLabs.

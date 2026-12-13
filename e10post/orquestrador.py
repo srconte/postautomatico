@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 
 from . import db, uso
 from .agents import banco_imagens, designer, editor_video, estrategista, ilustrador, locutor, redator, revisor
-from .config import agenda, marca, settings
+from .config import agenda, e_motion, marca, settings
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +46,9 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
     visual = marca().get("visual", {})
     estilo = post.conteudo.get("estilo") or escolher_estilo(post)
     post.conteudo["estilo"] = estilo
+    if post.formato == "reel" and e_motion(post.pilar):  # vídeo animado (motion graphics)
+        post.conteudo["estilo"] = "motion"
+        return _finalizar(post, conteudo, renderizar_motion(conteudo, pasta))
 
     fotos: list = []
     # Imagem exclusiva criada por IA (OpenAI) para feed, story e capa do carrossel
@@ -81,10 +84,60 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
             c.voz = locutor.narrar(fala, pasta / f"voz_{i + 1:02d}.mp3")
         trilha = editor_video.escolher_musica(getattr(conteudo, "clima_musica", ""))
         midias.append(editor_video.montar_cenas(cenas, pasta / "reel.mp4", trilha))
+    return _finalizar(post, conteudo, midias)
+
+
+def _finalizar(post: db.Post, conteudo: redator.Conteudo, midias: list) -> db.Post:
     post.midias = [m.relative_to(settings().dir_midia).as_posix() for m in midias]
     post.titulo, post.legenda = conteudo.titulo, conteudo.legenda
     post.conteudo = {**post.conteudo, **conteudo.model_dump()}
     return db.salvar(post)
+
+
+def cena_motion(s) -> dict:
+    """Slide do roteiro -> dados da cena animada."""
+    tipo = getattr(s, "tipo_cena", "") or "frase"
+    itens = list(getattr(s, "itens", []) or [])
+    c = {"tipo": tipo, "titulo": s.titulo, "texto": s.texto, "numero": getattr(s, "numero", ""),
+         "itens": itens, "rotulo": getattr(s, "rotulo", ""), "fonte_dado": getattr(s, "fonte_dado", "")}
+    if tipo == "objecao":
+        c["objecao"] = itens[0] if itens else s.titulo
+        c["resposta"] = s.texto
+        if not itens:
+            c["titulo"] = "Quando o cliente diz..."
+    if tipo == "comparacao":
+        c["rotulos"] = [r.strip() for r in (c["rotulo"] or "Errado|Certo").split("|")][:2]
+    return c
+
+
+def renderizar_motion(conteudo: redator.Conteudo, pasta) -> list:
+    """Vídeo animado: locução por cena, cada cena animada no tempo da fala, música com ducking."""
+    from .agents import animador
+    slides = conteudo.slides
+    cenas_v = []
+    for i, s in enumerate(slides):
+        fala = getattr(s, "fala", "") or f"{s.titulo}. {s.texto}"
+        cenas_v.append(editor_video.Cena(imagem=pasta / f"capa_{i + 1:02d}.jpg",
+                                         voz=locutor.narrar(fala, pasta / f"voz_{i + 1:02d}.mp3")))
+    duracoes, inicios, _ = editor_video.tempos(cenas_v)
+    total = inicios[-1] + duracoes[-1]
+    capas = []
+    for i, (s, cv) in enumerate(zip(slides, cenas_v)):
+        dados = cena_motion(s)
+        foto = None
+        if dados["tipo"] == "historia":
+            foto = ilustrador.gerar(s.busca_imagem or s.titulo, ilustrador.escolher_estilo(i)) if \
+                ilustrador.disponivel() else None
+            if not foto and banco_imagens.disponivel():
+                foto = banco_imagens.buscar_foto(s.busca_imagem or "sales team", True, set())
+        cv.video = animador.renderizar_cena(dados, duracoes[i], pasta / f"cena_{i + 1:02d}.mp4",
+                                            inicio_global=inicios[i], total=total, foto=foto, semente=i)
+        capas.append(animador.capa(dados, cv.imagem, foto))
+    trilha = editor_video.escolher_musica(getattr(conteudo, "clima_musica", "") or "corporativa")
+    video = editor_video.montar_cenas(cenas_v, pasta / "reel.mp4", trilha)
+    for f in pasta.glob("cena_*.mp4"):
+        f.unlink(missing_ok=True)  # só o vídeo final fica guardado
+    return [capas[0], video]
 
 
 def _status_pos_revisao(post: db.Post, parecer) -> None:

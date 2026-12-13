@@ -20,9 +20,19 @@
   <button type="button" class="btn cinza" onclick="add('reels')">+ adicionar horário de reel</button></div>
 <div class="card" style="margin-top:16px"><h3>📱 Stories</h3><div id="stories"></div>
   <button type="button" class="btn cinza" onclick="add('stories')">+ adicionar story</button></div>
-<div class="card" style="margin-top:16px"><h3>🚧 Próximas fases</h3>
-  <div class="switch"><input type="checkbox" disabled> YouTube Shorts (reaproveita o Reel do dia) — em breve</div>
-  <div class="switch"><input type="checkbox" disabled> TikTok (reaproveita o Reel do dia) — em breve</div>
+<div class="card" style="margin-top:16px"><h3>🎞️ Vídeos animados (motion graphics)</h3>
+  <p class="mini">O vídeo mais caprichado da semana: tudo animado (números subindo, listas, SPIN, conversa cliente x vendedor,
+  certo x errado, histórias), com locução e música. Nos dias marcados ele <b>substitui o Reel</b> do mesmo horário.
+  YouTube e TikTok postam esse mesmo vídeo.</p>
+  <label class="switch"><input type="checkbox" id="motion_ativo"> Ligado</label>
+  <div class="duas" style="gap:12px"><div><label>Horário</label><input type="time" id="motion_horario"></div>
+    <div><label>Dias da semana</label><div id="motion_dias"></div></div></div>
+  <label>Assuntos (um por vídeo, em rodízio)</label><div id="motion_pilares"></div>
+</div>
+<div class="card" style="margin-top:16px"><h3>📊 Quanto sai com esta agenda</h3>
+  <table><tr><th>Tipo</th><th>Por dia</th><th>Por semana</th><th>Por mês</th></tr>
+  {% for r in resumo %}<tr{% if r.tipo == 'Total' %} style="font-weight:700"{% endif %}><td>{{ r.tipo }}</td><td>{{ r.dia|string|replace('.', ',') }}</td><td>{{ r.semana|string|replace('.', ',') }}</td><td>{{ r.mes }}</td></tr>{% endfor %}
+  </table><p class="mini">Conta a agenda salva (YouTube e TikTok só se estiverem ligados em 📺 YouTube e TikTok). Salve para atualizar.</p>
 </div>
 <div class="sticky"><button class="btn azul">💾 Salvar agenda</button> <span class="mini">Vale a partir da próxima geração de conteúdo.</span></div>
 </form>
@@ -60,9 +70,20 @@ function add(sec){
   render(sec);
 }
 ['feed','reels','stories'].forEach(render);
+const MO = AG.motion = AG.motion || {};
+const DIAS = [['seg','Seg'],['ter','Ter'],['qua','Qua'],['qui','Qui'],['sex','Sex'],['sab','Sáb'],['dom','Dom']];
+document.getElementById('motion_ativo').checked = !!MO.ativo;
+document.getElementById('motion_horario').value = MO.horario || '18:30';
+document.getElementById('motion_dias').innerHTML = DIAS.map(([k,n])=>
+  `<label style="display:inline-block;margin-right:10px"><input type="checkbox" class="mdia" value="${k}" ${(MO.dias||[]).includes(k)?'checked':''}> ${n}</label>`).join('');
+document.getElementById('motion_pilares').innerHTML = Object.entries(PIL).filter(([k,p])=>p.motion).map(([k,p])=>
+  `<label style="display:block"><input type="checkbox" class="mpil" value="${k}" ${(MO.pilares_rotativos||[]).includes(k)?'checked':''}> ${p.nome||k}</label>`).join('');
 document.getElementById('form-agenda').addEventListener('submit', ()=>{
   for (const k of ['hora_tendencias','hora_geracao','horario_repost']) AG[k] = document.getElementById(k).value;
   AG.frequencia_tendencias = document.getElementById('frequencia_tendencias').value;
+  AG.motion = {ativo: document.getElementById('motion_ativo').checked, horario: document.getElementById('motion_horario').value,
+    dias: [...document.querySelectorAll('.mdia:checked')].map(x=>x.value),
+    pilares_rotativos: [...document.querySelectorAll('.mpil:checked')].map(x=>x.value)};
   document.getElementById('dados').value = JSON.stringify(AG);
 });
 </script>

@@ -35,11 +35,11 @@ HAIKU, SONNET = "claude-haiku-5-5", "claude-sonnet-5-5"
 #   diretor  = ler seu briefing e montar a marca (raro: só quando você muda o texto)
 MODOS = {
     "economico": {"leve": (HAIKU, "low"), "texto": (HAIKU, "medium"), "video": (HAIKU, "medium"), "pesquisa": (HAIKU, "low"),
-                  "diretor": (SONNET, "medium")},
+                  "diretor": (SONNET, "medium"), "motion": (SONNET, "medium")},
     "equilibrado": {"leve": (HAIKU, "low"), "texto": (SONNET, "low"), "video": (SONNET, "low"), "pesquisa": (SONNET, "low"),
-                    "diretor": (SONNET, "high")},
+                    "diretor": (SONNET, "high"), "motion": (SONNET, "medium")},
     "maximo": {"leve": (None, "medium"), "texto": (None, "medium"), "video": (None, "medium"), "pesquisa": (None, "medium"),
-               "diretor": (None, "high")},
+               "diretor": (None, "high"), "motion": (None, "high")},
 }
 
 
@@ -59,7 +59,7 @@ def provedor(tarefa: str) -> str:
         return "claude"
     if not s.anthropic_api_key:
         return "gemini"
-    if tarefa in ("video", "diretor"):
+    if tarefa in ("video", "diretor", "motion"):
         return "claude"
     if tarefa in ("texto", "leve") and s.ia_texto == "gemini":
         return "gemini"

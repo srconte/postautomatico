@@ -237,8 +237,9 @@ async def salvar_post(request: Request, pid: int, _=Depends(autenticar)):
     slides = []
     for i, (t, x) in enumerate(zip(titulos, textos)):
         if t.strip():
-            busca = antigos[i].get("busca_imagem", "") if i < len(antigos) else ""
-            slides.append({"titulo": t.strip(), "texto": x.strip(), "fala": str(falas[i]).strip(), "busca_imagem": busca})
+            antigo = antigos[i] if i < len(antigos) else {}
+            # mantém o que não aparece no formulário (busca de imagem, tipo da cena animada, números, itens...)
+            slides.append({**antigo, "titulo": t.strip(), "texto": x.strip(), "fala": str(falas[i]).strip()})
     if not slides:
         return voltar(f"/post/{pid}", "Precisa ter pelo menos um texto.")
     p.conteudo["slides"] = slides
@@ -379,8 +380,34 @@ def previa(formato: str = "feed", titulo: str = "Quem pergunta mais, vende mais.
 @app.get("/agenda", response_class=HTMLResponse)
 def pagina_agenda(request: Request, _=Depends(autenticar)):
     ag = {k: v for k, v in agenda().items() if k != "pilares"}
+    ag["motion"] = config.config_motion()
     return render(request, "agenda.html", "agenda", "Agenda", agenda_json=json.dumps(ag, ensure_ascii=False),
-                  pilares_json=json.dumps(pilares(), ensure_ascii=False))
+                  pilares_json=json.dumps(pilares(), ensure_ascii=False), resumo=resumo_publicacoes())
+
+
+def resumo_publicacoes() -> list[dict]:
+    """Quantos posts saem por dia, semana e mês, por tipo (conta a agenda de verdade, dia a dia)."""
+    from datetime import timedelta
+    from .agents import estrategista
+    inicio = datetime.now(settings().fuso).date()
+    cont: dict[str, int] = {}
+    for i in range(28):
+        for p in estrategista.montar_grade(inicio + timedelta(days=i)):
+            if p.plataforma != "instagram":
+                chave = {"youtube": "▶️ YouTube Shorts", "tiktok": "🎵 TikTok"}[p.plataforma]
+            elif p.formato == "reel":
+                chave = "🎞️ Vídeo animado (motion)" if config.e_motion(p.pilar) else "🎬 Reels"
+            else:
+                chave = {"story": "📱 Stories", "carrossel": "🖼️ Feed (imagem/carrossel)",
+                         "feed": "🖼️ Feed (imagem/carrossel)"}[p.formato]
+            cont[chave] = cont.get(chave, 0) + 1
+    ordem = ["🖼️ Feed (imagem/carrossel)", "📱 Stories", "🎬 Reels", "🎞️ Vídeo animado (motion)",
+             "▶️ YouTube Shorts", "🎵 TikTok"]
+    linhas = [{"tipo": k, "dia": round(cont[k] / 28, 1), "semana": round(cont[k] / 4, 1),
+               "mes": round(cont[k] / 28 * 30)} for k in ordem if k in cont]
+    linhas.append({"tipo": "Total", "dia": round(sum(cont.values()) / 28, 1), "semana": round(sum(cont.values()) / 4, 1),
+                   "mes": round(sum(cont.values()) / 28 * 30)})
+    return linhas
 
 
 def _hora_ok(h: str) -> bool:
@@ -408,6 +435,14 @@ def salvar_agenda(dados: str = Form(...), _=Depends(autenticar)):
     }
     for sec in ag["instagram"].values():
         sec.sort(key=lambda s: s["horario"])
+    mo = novo.get("motion")
+    if isinstance(mo, dict):
+        from .agents.estrategista import DIAS_SEMANA
+        ag["motion"] = {"ativo": bool(mo.get("ativo")),
+                        "horario": mo["horario"] if _hora_ok(mo.get("horario")) else config.config_motion()["horario"],
+                        "dias": [d for d in DIAS_SEMANA if d in (mo.get("dias") or [])],
+                        "pilares_rotativos": [x for x in mo.get("pilares_rotativos", []) if x in validos]
+                        or config.MOTION_PADRAO["pilares_rotativos"]}
     config.salvar_agenda(ag)
     agendador.reprogramar()
     return voltar("/agenda", "Agenda salva ✅")

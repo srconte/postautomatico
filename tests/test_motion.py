@@ -1,0 +1,61 @@
+"""Vídeos animados (motion graphics): agenda, roteiro, animação e vídeo final."""
+import subprocess
+from datetime import date, timedelta
+
+from fastapi.testclient import TestClient
+
+from e10post import config, web
+from e10post.agents import animador, estrategista, redator
+from e10post.config import settings
+
+AUTH = ("admin", "teste")
+
+
+def test_motion_2x_por_semana_no_lugar_do_reel():
+    inicio = date(2031, 3, 3)  # segunda
+    semana = [estrategista.montar_grade(inicio + timedelta(i)) for i in range(7)]
+    motion = [[p for p in g if config.e_motion(p.pilar)] for g in semana]
+    assert [len(m) for m in motion] == [0, 1, 0, 0, 1, 0, 0]  # terça e sexta
+    assert all(sum(p.formato == "reel" for p in g) == 1 for g in semana)  # substitui o reel, não soma
+    # o assunto muda a cada vídeo
+    assert motion[1][0].pilar != motion[4][0].pilar
+
+
+def test_numero_animado():
+    assert animador._valor_numero("73%") == ("", 73.0, "%", 0)
+    assert animador._valor_numero("R$ 1.250") == ("R$ ", 1250.0, "", 0)
+    assert animador._valor_numero("2,5x") == ("", 2.5, "x", 1)
+    assert animador._fmt(1250, 0) == "1.250"
+
+
+def test_ajustar_motion_garante_gancho_e_cta():
+    c = redator.Conteudo(titulo="t", legenda="l", hashtags=[], slides=[
+        redator.Slide(titulo="a", tipo_cena="inventado", itens=["x", "y"]), redator.Slide(titulo="b", numero="10%")])
+    c = redator.ajustar_motion(c)
+    assert [s.tipo_cena for s in c.slides] == ["gancho", "numero", "cta"]
+
+
+def test_video_motion_completo(tmp_path):
+    from e10post.orquestrador import produzir
+    p = produzir(estrategista.Pauta(plataforma="instagram", formato="reel", pilar="motion_spin", horario="18:30"),
+                 date(2031, 1, 7))
+    assert p.conteudo["estilo"] == "motion" and p.midias[-1].endswith("reel.mp4")
+    video = settings().dir_midia / p.midias[-1]
+    info = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height",
+                           "-of", "csv=p=0", str(video)], capture_output=True, text=True).stdout
+    assert "video,1080,1920" in info and "audio" in info
+    assert not list(video.parent.glob("cena_*.mp4"))  # só o vídeo final fica
+    assert [s["tipo_cena"] for s in p.conteudo["slides"]][:2] == ["gancho", "etapas"]
+
+
+def test_tela_agenda_motion_e_resumo():
+    with TestClient(web.app) as c:
+        html = c.get("/agenda", auth=AUTH).text
+        assert "Vídeos animados" in html and "Quanto sai com esta agenda" in html and "Por mês" in html
+        import json
+        ag = json.loads(html.split("const AG = ")[1].split(";\n")[0])
+        ag["motion"] = {"ativo": True, "horario": "19:15", "dias": ["qua"], "pilares_rotativos": ["motion_objecao"]}
+        c.post("/agenda", auth=AUTH, data={"dados": json.dumps(ag)})
+    assert config.config_motion()["dias"] == ["qua"]
+    quarta = estrategista.montar_grade(date(2031, 3, 5))
+    assert [p.pilar for p in quarta if p.formato == "reel" and p.horario == "19:15"] == ["motion_objecao"]

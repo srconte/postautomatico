@@ -5,7 +5,7 @@ import random
 
 from pydantic import BaseModel, Field
 
-from ..config import marca, settings
+from ..config import e_motion, marca, settings
 from ..llm import gerar_estruturado
 from .base import contexto_marca, descricao_pilar
 from .estrategista import Pauta
@@ -22,6 +22,17 @@ class Slide(BaseModel):
     fala: str = Field(default="", description="SÓ PARA REEL: o que o locutor fala nesta cena, em português natural "
                       "de conversa (1 ou 2 frases, até 22 palavras). Complementa o texto da tela, não repete igual. "
                       "Sem emojis, sem hashtags. Escreva 'É dez' em vez de 'E10'.")
+    # --- só para vídeos animados (motion) ---
+    tipo_cena: str = Field(default="", description="SÓ PARA MOTION: gancho | numero | lista | etapas | objecao | "
+                           "comparacao | historia | frase | cta")
+    numero: str = Field(default="", description="SÓ cena 'numero': o número como aparece na tela (ex.: '73%', "
+                        "'R$ 1.200', '3x', '5 segundos')")
+    itens: list[str] = Field(default_factory=list, description="SÓ cenas lista/etapas/comparacao. lista: 3 a 5 itens "
+                             "curtos (até 9 palavras). etapas: 'LETRA OU Nº: descrição curta' (ex.: 'S: Situação do "
+                             "cliente'). comparacao: exatamente 2 itens [jeito errado, jeito certo] (até 18 palavras)")
+    rotulo: str = Field(default="", description="Etiqueta pequena opcional. historia: ex. 'Capítulo 1', "
+                        "'A virada'. comparacao: 'Errado|Certo' ou 'Antes|Depois'. objecao: vazio")
+    fonte_dado: str = Field(default="", description="SÓ cena 'numero': de onde vem o dado (ou 'exemplo ilustrativo')")
 
 
 class Conteudo(BaseModel):
@@ -45,12 +56,32 @@ REGRAS_FORMATO = {
             "(tom de especialista em vendas falando com o time, energia alta, frases curtas). "
             "Cena 1 = gancho que prende nos 2 primeiros segundos. Última cena = chamada para ação. "
             "O vídeo inteiro deve ter entre 20 e 40 segundos de fala.",
+    "motion": "VÍDEO ANIMADO (motion graphics) de 7 a 10 cenas, 40 a 70 segundos de fala no total. É o conteúdo "
+              "mais caprichado da semana: didático, com ritmo, e que dá vontade de assistir até o fim e salvar.\n"
+              "Cada slide é uma cena; escolha 'tipo_cena' variando bastante (não repita o mesmo tipo seguido):\n"
+              "- gancho: titulo = frase curta e provocativa (até 8 palavras), texto = complemento curto. SEMPRE a 1ª cena.\n"
+              "- numero: estatística animada; preencha 'numero', titulo = o que o número significa (até 10 palavras), "
+              "texto = implicação curta, fonte_dado. Nunca invente estatística como se fosse real.\n"
+              "- lista: titulo + itens (3 a 5 dicas/perguntas curtas).\n"
+              "- etapas: titulo do método + itens no formato 'LETRA: descrição' (ex.: SPIN, funil, passo a passo).\n"
+              "- objecao: titulo = 'Quando o cliente diz...' ou similar; rotulo vazio; o campo 'texto' = resposta "
+              "ideal do vendedor (até 25 palavras); coloque a OBJEÇÃO do cliente em 'itens'[0].\n"
+              "- comparacao: titulo + itens [errado, certo] + rotulo 'Errado|Certo' ou 'Antes|Depois'.\n"
+              "- historia: cena de storytelling; titulo = o momento da história (até 10 palavras), texto = detalhe, "
+              "rotulo = capítulo; busca_imagem em inglês para a foto de fundo.\n"
+              "- frase: frase de impacto autoral (até 14 palavras).\n"
+              "- cta: SEMPRE a última cena; titulo = convite, texto = chamada da marca.\n"
+              "O campo 'fala' de cada cena é a locução (1 a 3 frases, até 35 palavras), em tom de especialista "
+              "conversando com o time: explica o que aparece na tela, sem ler a tela palavra por palavra. "
+              "Storytelling: conte como história (personagem, conflito, virada, lição). Termine com a lição prática.",
 }
 
 
 def escrever(p: Pauta) -> Conteudo:
+    motion = e_motion(p.pilar)
     if not settings().tem_ia:
-        return _demo(p)
+        return _demo_motion(p) if motion and p.formato == "reel" else _demo(p)
+    motion = motion and p.formato == "reel"
     m = marca()
     sistema = (
         "Você é o Redator (copywriter) da E10 Educacional, especialista em conteúdo para Instagram "
@@ -71,13 +102,53 @@ def escrever(p: Pauta) -> Conteudo:
            "mas com conteúdo 100% autoral da E10. Nunca copie frases, roteiro ou imagens do original.\n"
            if p.inspiracao else
            (f"Referência viral (use só como inspiração, recrie com o olhar da E10): {p.referencia}\n" if p.referencia else ""))
-        + f"Regras do formato: {REGRAS_FORMATO[p.formato]}\n"
+        + f"Regras do formato: {REGRAS_FORMATO['motion' if motion else p.formato]}\n"
         + (f"Direção de imagem da marca (para o campo busca_imagem): {m.get('visual', {}).get('direcao_de_imagem', '')}\n"
            if m.get("visual", {}).get("usar_fotos") or m.get("visual", {}).get("usar_videos") else "")
         + f"Chamada padrão da marca: {m.get('chamada_padrao', '')}"
     )
     # vídeos (roteiro + locução + música) ficam com o Claude; textos de posts com o Gemini (se ligado)
-    return gerar_estruturado(sistema, pedido, Conteudo, tarefa="video" if p.formato == "reel" else "texto")
+    tarefa = "motion" if motion else ("video" if p.formato == "reel" else "texto")
+    c = gerar_estruturado(sistema, pedido, Conteudo, tarefa=tarefa)
+    if motion:
+        c = ajustar_motion(c)
+    return c
+
+
+def ajustar_motion(c: Conteudo) -> Conteudo:
+    """Garante gancho no começo e chamada no fim; tipos desconhecidos viram 'frase'."""
+    from .animador import TIPOS
+    for s in c.slides:
+        if s.tipo_cena not in TIPOS:
+            s.tipo_cena = "lista" if s.itens else ("numero" if s.numero else "frase")
+    if c.slides and c.slides[0].tipo_cena != "gancho":
+        c.slides[0].tipo_cena = "gancho"
+    if c.slides and c.slides[-1].tipo_cena != "cta":
+        c.slides.append(Slide(titulo="Quer seu time vendendo assim?", texto=marca().get("chamada_padrao", ""),
+                              tipo_cena="cta", fala="Quer o seu time vendendo assim? Fala com a É dez. O link está na bio."))
+    return c
+
+
+def _demo_motion(p: Pauta) -> Conteudo:
+    cta = marca().get("chamada_padrao", "Fale com a E10")
+    slides = [
+        Slide(tipo_cena="gancho", titulo="Seu vendedor fala demais e vende de menos", texto="Veja o método SPIN",
+              fala="Se o seu vendedor fala mais do que o cliente, a venda está escapando. Vou te mostrar o porquê."),
+        Slide(tipo_cena="etapas", titulo="Método SPIN Selling",
+              itens=["S: Situação do cliente", "P: Problema que ele sente", "I: Implicação de não resolver",
+                     "N: Necessidade da solução"],
+              fala="O SPIN são quatro tipos de pergunta: situação, problema, implicação e necessidade."),
+        Slide(tipo_cena="objecao", titulo="Quando o cliente diz...", itens=["Tá caro, vou pensar"],
+              texto="Entendo! Caro comparado a quê? Quanto a internet caindo te custa hoje?",
+              fala="E quando aparecer o tá caro, não brigue com o preço. Mostre o custo de ficar como está."),
+        Slide(tipo_cena="comparacao", titulo="O pitch que vende", rotulo="Errado|Certo",
+              itens=["Nosso plano tem 500 megas de fibra", "Você trabalha de casa sem travar nenhuma reunião"],
+              fala="Pare de vender megas. Venda o que o cliente consegue fazer com eles."),
+        Slide(tipo_cena="cta", titulo="Quer seu time vendendo assim?", texto=cta,
+              fala="Quer o seu time vendendo assim? Fala com a É dez. O link está na bio."),
+    ]
+    return Conteudo(titulo="SPIN Selling na prática (motion)", slides=slides, clima_musica="corporativa",
+                    legenda="Salve e mande para o seu time de vendas 👇", hashtags=list(marca().get("hashtags_base", [])))
 
 
 # ----------------------------------------------------------------------

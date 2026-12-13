@@ -258,9 +258,49 @@ def salvar_agenda(dados: dict) -> None:
     _salvar_yaml("agenda.yaml", dados)
 
 
+# Vídeos animados (motion graphics): roteiro mais caprichado, 2x por semana por padrão
+PILARES_MOTION = {
+    "motion_estatistica": {"nome": "Motion: estatística de vendas", "motion": True, "carrossel": False,
+                           "descricao": "Vídeo animado com 1 a 3 números/estatísticas sobre vendas, atendimento ou "
+                           "telecom (contador animado), o que eles significam e o que o vendedor deve fazer. "
+                           "Use só dados conhecidos e cite a fonte; se não tiver certeza, use exemplo ilustrativo "
+                           "e diga que é exemplo."},
+    "motion_storytelling": {"nome": "Motion: história (storytelling)", "motion": True, "carrossel": False,
+                            "descricao": "Vídeo animado contando uma história curta de vendas (vendedor, cliente, "
+                            "virada, lição), com começo, conflito e final. Personagens fictícios, deixe claro que é "
+                            "ilustração."},
+    "motion_objecao": {"nome": "Motion: quebra de objeção", "motion": True, "carrossel": False,
+                       "descricao": "Vídeo animado com objeções comuns de clientes de internet/telecom ('tá caro', "
+                       "'vou pensar', 'já tenho operadora') e a resposta certa do vendedor, em forma de conversa."},
+    "motion_spin": {"nome": "Motion: SPIN Selling", "motion": True, "carrossel": False,
+                    "descricao": "Vídeo animado ensinando o SPIN Selling (Situação, Problema, Implicação, "
+                    "Necessidade) com perguntas de exemplo para venda de internet/telecom."},
+    "motion_rapport": {"nome": "Motion: rapport e conexão", "motion": True, "carrossel": False,
+                       "descricao": "Vídeo animado sobre rapport: como criar conexão e confiança com o cliente em "
+                       "poucos segundos (no balcão, telefone e WhatsApp), com exemplos certo x errado."},
+    "motion_pitch": {"nome": "Motion: pitch de vendas", "motion": True, "carrossel": False,
+                     "descricao": "Vídeo animado mostrando como montar um pitch curto e forte (benefício em vez de "
+                     "característica), com antes x depois de uma fala real de vendedor."},
+    "motion_dicas": {"nome": "Motion: dicas e soluções de vendas", "motion": True, "carrossel": False,
+                     "descricao": "Vídeo animado com 3 a 5 dicas práticas ou soluções para um problema comum do "
+                     "time de vendas (follow-up, fechamento, metas, pós-venda)."},
+}
+MOTION_PADRAO = {"ativo": True, "horario": "18:30", "dias": ["ter", "sex"],
+                 "pilares_rotativos": ["motion_spin", "motion_objecao", "motion_estatistica", "motion_storytelling",
+                                       "motion_rapport", "motion_pitch", "motion_dicas"]}
+
+
 def pilares() -> dict[str, dict]:
     """Tipos de conteúdo (editáveis no painel). chave -> {nome, descricao, carrossel}"""
-    return agenda().get("pilares", {})
+    return {**PILARES_MOTION, **agenda().get("pilares", {})}
+
+
+def config_motion() -> dict:
+    return {**MOTION_PADRAO, **(agenda().get("motion") or {})}
+
+
+def e_motion(pilar: str) -> bool:
+    return bool(pilares().get(pilar, {}).get("motion"))
 
 
 def caminho(rel: str) -> Path:

@@ -93,7 +93,13 @@ def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -
     idx = 0
     for i, c in enumerate(cenas):
         d = duracoes[i]
-        if c.video and c.texto:
+        if c.video and not c.texto:  # vídeo já pronto (animação): só encaixa no tamanho
+            entradas += ["-stream_loop", "-1", "-t", f"{d}", "-i", str(c.video)]
+            filtros.append(
+                f"[{idx}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps={FPS},setsar=1,"
+                f"trim=duration={d},setpts=PTS-STARTPTS,format=yuv420p[v{i}]")
+            idx += 1
+        elif c.video and c.texto:
             entradas += ["-stream_loop", "-1", "-t", f"{d}", "-i", str(c.video)]
             entradas += ["-loop", "1", "-t", f"{d}", "-i", str(c.texto)]
             filtros.append(

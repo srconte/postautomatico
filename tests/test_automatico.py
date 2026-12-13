@@ -66,7 +66,7 @@ def test_diretor_configura_tudo_com_ia(monkeypatch):
     assert m["diretrizes_do_dono"].startswith("Quero fotos")
     assert m["hashtags_base"] == ["#e10", "#isp"]
     assert m["visual"]["estilos"] == ["foto", "claro"] and m["visual"]["usar_videos"]
-    assert set(pilares()) == {"dica_vendas", "frase"}
+    assert {k for k, v in pilares().items() if not v.get("motion")} == {"dica_vendas", "frase"}
     ag = agenda()["instagram"]
     assert ag["feed"] == [{"horario": "11:00", "pilares_rotativos": ["dica_vendas", "frase"]}]
     assert ag["stories"] == [{"horario": "09:00", "pilar": "frase"}]
@@ -90,7 +90,7 @@ def test_post_com_foto_e_reel_com_videos_do_banco(monkeypatch, tmp_path):
     m["visual"] = {**m["visual"], "estilos": ["foto"], "usar_fotos": True, "usar_videos": True,
                    "buscas_padrao": ["sales team", "fiber technician"]}
     config.salvar_marca(m)
-    posts = __import__("e10post.orquestrador", fromlist=["x"]).gerar_dia(date(2031, 3, 4), incluir_passados=True)
+    posts = __import__("e10post.orquestrador", fromlist=["x"]).gerar_dia(date(2031, 3, 6), incluir_passados=True)  # quinta: sem vídeo animado
     assert posts and all(p.conteudo["estilo"] == "foto" for p in posts)
     reel = next(p for p in posts if p.formato == "reel")
     mp4 = settings().dir_midia / next(x for x in reel.midias if x.endswith(".mp4"))
