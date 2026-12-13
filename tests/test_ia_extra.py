@@ -70,7 +70,8 @@ def test_gemini_falha_usa_claude_de_reserva(monkeypatch):
 
 
 def test_imagem_ia_no_post(monkeypatch):
-    config.salvar_ajustes({"openai_api_key": "sk", "fonte_imagens": "ia", "imagens_ia_limite_dia": "2"})
+    config.salvar_ajustes({"openai_api_key": "sk", "fonte_imagens": "ia", "imagens_ia_limite_dia": "2",
+                           "imagens_ia_modo": "fundo"})
     pedidos = []
 
     def r(req):

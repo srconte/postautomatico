@@ -5,9 +5,9 @@
 # =====================================================================
 # Às "hora_geracao" o sistema cria o conteúdo do DIA SEGUINTE
 # (dá tempo de você aprovar no painel antes de postar).
-hora_geracao: "20:00"
+hora_geracao: "14:00"
 # O Caçador de Tendências roda todo dia neste horário
-hora_tendencias: "19:00"
+hora_tendencias: "12:00"
 frequencia_tendencias: semanal   # diaria | semanal | quinzenal | mensal (pesquisa na web gasta IA)
 # Repost de vídeo AUTORIZADO (pasta data/repost_autorizado) vai ao ar neste horário
 horario_repost: "21:00"

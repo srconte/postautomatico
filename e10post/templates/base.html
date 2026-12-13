@@ -22,7 +22,34 @@
 <main>
   {% if s.modo_teste %}<div class="faixa teste">🧪 <b>Modo teste ligado:</b> tudo é gerado, mas nada é publicado de verdade. Desligue em <a href="/ajustes">Configurações</a>.</div>{% endif %}
   {% if not s.tem_ia %}<div class="faixa info">🤖 Nenhuma IA de texto conectada (Claude ou Gemini): os textos são exemplos fixos. Coloque a chave em <a href="/ajustes">Configurações</a>.</div>{% endif %}
-  {% for t in tarefas %}<div class="faixa info">⏳ {{ t }}… (atualize a página em alguns minutos)</div>{% endfor %}
+  <div id="progresso" class="progresso" hidden>
+    <div class="prog-topo"><b id="prog-titulo"></b><span id="prog-tempo"></span></div>
+    <div class="prog-barra"><div id="prog-cheio"></div></div>
+    <div class="prog-etapa"><span id="prog-etapa"></span> <small id="prog-detalhe"></small></div>
+  </div>
+  <script>
+  (function(){
+    const caixa=document.getElementById('progresso'); let viuAtivo=false;
+    const mmss=s=>s>=60?Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s':s+' s';
+    async function olhar(){
+      let e; try{ e=await (await fetch('/progresso',{cache:'no-store'})).json(); }catch(_){ return setTimeout(olhar,5000); }
+      const recente = e.fim && (Date.now()/1000 - e.fim) < 90;
+      if(e.ativo || (e.titulo && recente)){
+        caixa.hidden=false; caixa.classList.toggle('feito', !e.ativo);
+        document.getElementById('prog-titulo').textContent=(e.ativo?'⏳ ':'')+e.titulo;
+        document.getElementById('prog-cheio').style.width=e.porcentagem+'%';
+        document.getElementById('prog-etapa').textContent=e.etapa||'';
+        document.getElementById('prog-detalhe').textContent=e.detalhe?('— '+e.detalhe):'';
+        document.getElementById('prog-tempo').textContent=e.porcentagem+'% · '+mmss(e.segundos)+
+          (e.ativo && e.faltam ? ' · faltam ~'+mmss(Math.round(e.faltam/10)*10||10) : '');
+      } else { caixa.hidden=true; }
+      if(e.ativo){ viuAtivo=true; setTimeout(olhar,2000); }
+      else if(viuAtivo){ viuAtivo=false; setTimeout(()=>location.reload(), 2500); }
+      else setTimeout(olhar,8000);
+    }
+    olhar();
+  })();
+  </script>
   {% if msg %}<div class="faixa ok">{{ msg }}</div>
   <div id="aviso-salvo" class="{{ 'aviso-erro' if msg.startswith('❌') or 'não' in msg.lower()[:12] else '' }}">{{ msg }}</div>
   <script>setTimeout(()=>{const a=document.getElementById('aviso-salvo'); if(a) a.classList.add('sumir');}, 6000);</script>{% endif %}

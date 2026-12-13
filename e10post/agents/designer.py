@@ -342,3 +342,21 @@ def previa(formato: str, titulo: str, texto: str, visual: dict | None = None, es
         return destino.read_bytes()
     finally:
         _visual_temporario.reset(token)
+
+
+def finalizar_arte(imagem: Path, formato: str, destino: Path) -> Path:
+    """Arte completa feita pela IA: recorta no tamanho do formato e coloca só o logo da marca."""
+    w, h = TAMANHOS.get(formato, TAMANHOS["feed"])
+    img = Image.open(imagem).convert("RGB")
+    alvo = w / h
+    if img.width / img.height > alvo:  # sobra largura: corta as laterais
+        nova = int(img.height * alvo)
+        img = img.crop(((img.width - nova) // 2, 0, (img.width - nova) // 2 + nova, img.height))
+    else:  # sobra altura: corta em cima e embaixo
+        nova = int(img.width / alvo)
+        img = img.crop((0, (img.height - nova) // 2, img.width, (img.height - nova) // 2 + nova))
+    img = img.resize((w, h), Image.LANCZOS)
+    _logo(img, "foto")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    img.save(destino, "JPEG", quality=92)
+    return destino

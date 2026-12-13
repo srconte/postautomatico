@@ -47,13 +47,17 @@
     <div><label>Qualidade</label><select name="imagens_ia_qualidade">
       {% for v, n in [('low','Rascunho (mais barata)'),('medium','Boa (recomendada)'),('high','Máxima (mais cara)')] %}<option value="{{ v }}" {{ 'selected' if s.imagens_ia_qualidade==v }}>{{ n }}</option>{% endfor %}</select></div>
   </div>
+  <div><label>Como a IA faz a imagem</label><select name="imagens_ia_modo">
+    <option value="arte" {{ 'selected' if s.imagens_ia_modo!='fundo' }}>Arte completa pelo GPT (layout + título), o sistema só coloca o logo — recomendado</option>
+    <option value="fundo" {{ 'selected' if s.imagens_ia_modo=='fundo' }}>Só a imagem de fundo; o sistema escreve o texto por cima</option></select></div>
   <div class="duas" style="gap:12px">
     <div><label>Modelo de imagem</label><input type="text" name="imagens_ia_modelo" value="{{ s.imagens_ia_modelo }}" list="modelos_img">
       <datalist id="modelos_img"><option value="gpt-image-1"><option value="gpt-image-1-mini"><option value="gpt-image-1.5"><option value="gpt-image-2"></datalist></div>
     <div><label>Máximo de imagens por dia</label><input type="number" min="0" max="50" name="imagens_ia_limite_dia" value="{{ s.imagens_ia_limite_dia }}"></div>
   </div>
-  <p class="mini">A IA cria a imagem do feed, dos stories e da capa dos carrosséis, cada post com um estilo diferente (foto cinematográfica, 3D, ilustração, neon…).
-    O texto é escrito por cima pelo sistema, com as fontes e cores da marca. Os Reels continuam com vídeos do banco + locução.
+  <p class="mini">A IA cria a imagem do feed, dos stories e da capa dos carrosséis. No modo <b>arte completa</b>, cada dia da semana usa uma direção de arte diferente
+    (pôster tipográfico, capa de revista, foto + cor, minimalista, colagem, duotone, quadro de vendas, foto de celular, 3D, cinema), sempre no nicho de vendas de provedores, e o sistema só coloca o seu logo.
+    Na arte completa a qualidade mínima é <b>Boa</b> (no Rascunho as letras saem tortas), mesmo que você escolha Rascunho. Os Reels continuam com vídeos + locução.
     Custo aproximado: centavos de dólar por imagem (confira em platform.openai.com/pricing). Ao bater o limite do dia, usa o banco de fotos.</p>
   <h3 style="margin-top:22px">📷 Fotos e vídeos reais</h3>
   {{ chave('pixabay_api_key', 'Chave do Pixabay', s.pixabay_api_key, 'cole aqui (grátis em pixabay.com/api/docs)') }}

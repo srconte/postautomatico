@@ -8,7 +8,7 @@ import logging
 import shutil
 from datetime import date, datetime, timedelta
 
-from . import db, uso
+from . import db, progresso, uso
 from .agents import banco_imagens, designer, editor_video, estrategista, ilustrador, locutor, redator, revisor
 from .config import agenda, e_motion, marca, settings
 
@@ -32,6 +32,15 @@ def _usar_ia(post: db.Post) -> bool:
     return True
 
 
+def escolher_direcao_post(post: db.Post, dia: date) -> tuple[str, str]:
+    """Mantém a direção de arte do post ao refazer; senão, a do dia/formato."""
+    anterior = (post.conteudo.get("estilo_arte") or "").removeprefix("Arte completa: ")
+    for nome, direcao in ilustrador.DIRECOES_ARTE:
+        if nome == anterior:
+            return nome, direcao
+    return ilustrador.escolher_direcao(dia, post.formato)
+
+
 def escolher_estilo(post: db.Post) -> str:
     estilos = marca().get("visual", {}).get("estilos") or ["gradiente"]
     return estilos[(post.id or 0) % len(estilos)]
@@ -50,12 +59,23 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
         post.conteudo["estilo"] = "motion"
         return _finalizar(post, conteudo, renderizar_motion(conteudo, pasta))
 
+    progresso.detalhe("🎨 criando a imagem" if post.formato != "reel" else "🎬 preparando as cenas", 0.3)
     fotos: list = []
+    arte_ia = None
     # Imagem exclusiva criada por IA (OpenAI) para feed, story e capa do carrossel
     if post.formato in ("feed", "story", "carrossel") and _usar_ia(post) and conteudo.slides:
         s0 = conteudo.slides[0]
         cena = getattr(s0, "cena_imagem", "") or s0.busca_imagem or s0.titulo
-        arte = post.conteudo.get("estilo_arte") or ilustrador.escolher_estilo((post.id or 0) * 7 + len(s0.titulo))
+        if settings().imagens_ia_modo != "fundo":  # o GPT faz a arte inteira; o sistema só põe o logo
+            nome, direcao = escolher_direcao_post(post, dia)
+            arte_ia = ilustrador.gerar_arte(s0.titulo, s0.texto, cena, direcao, post.formato)
+            if arte_ia:
+                post.conteudo["estilo_arte"] = f"Arte completa: {nome}"
+    if arte_ia is None and post.formato in ("feed", "story", "carrossel") and _usar_ia(post) and conteudo.slides:
+        s0 = conteudo.slides[0]
+        cena = getattr(s0, "cena_imagem", "") or s0.busca_imagem or s0.titulo
+        arte = post.conteudo.get("estilo_arte") or ""
+        arte = (arte if arte and not arte.startswith("Arte completa") else "") or ilustrador.escolher_estilo((post.id or 0) * 7 + len(s0.titulo))
         imagem = ilustrador.gerar(cena, arte)
         if imagem:
             estilo = post.conteudo["estilo"] = "foto"
@@ -66,6 +86,11 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
         qtd = 1 if post.formato == "carrossel" else len(conteudo.slides)
         fotos = [banco_imagens.buscar_foto(_busca(s, i, visual), True, usadas)
                  for i, s in enumerate(conteudo.slides[:qtd])]
+    if arte_ia:
+        artes = designer.criar_artes(conteudo, post.formato, pasta, estilo, [])
+        designer.finalizar_arte(arte_ia, post.formato, artes[0])
+        post.conteudo["imagem_fonte"] = "ia"
+        return _finalizar(post, conteudo, artes)
     if post.formato != "reel":
         post.conteudo["imagem_fonte"] = ("ia" if post.conteudo.get("estilo") == "foto" and fotos
                                          and "ia_imagens" in str(fotos[0]) else "banco" if any(fotos) else "arte")
@@ -80,9 +105,11 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
                 c.video = banco_imagens.buscar_video(_busca(s, i, visual), usados)
                 c.texto = textos[i]
         for i, (c, s) in enumerate(zip(cenas, conteudo.slides)):
+            progresso.detalhe(f"🎙️ gravando a locução ({i + 1} de {len(cenas)})", 0.5 + 0.2 * i / len(cenas))
             fala = getattr(s, "fala", "") or f"{s.titulo}. {s.texto}"
             c.voz = locutor.narrar(fala, pasta / f"voz_{i + 1:02d}.mp3")
         trilha = editor_video.escolher_musica(getattr(conteudo, "clima_musica", ""))
+        progresso.detalhe("🎬 juntando cenas, voz e música", 0.75)
         midias.append(editor_video.montar_cenas(cenas, pasta / "reel.mp4", trilha))
     return _finalizar(post, conteudo, midias)
 
@@ -116,6 +143,7 @@ def renderizar_motion(conteudo: redator.Conteudo, pasta) -> list:
     slides = conteudo.slides
     cenas_v = []
     for i, s in enumerate(slides):
+        progresso.detalhe(f"🎙️ gravando a locução ({i + 1} de {len(slides)})", 0.3 + 0.15 * i / len(slides))
         fala = getattr(s, "fala", "") or f"{s.titulo}. {s.texto}"
         cenas_v.append(editor_video.Cena(imagem=pasta / f"capa_{i + 1:02d}.jpg",
                                          voz=locutor.narrar(fala, pasta / f"voz_{i + 1:02d}.mp3")))
@@ -130,10 +158,12 @@ def renderizar_motion(conteudo: redator.Conteudo, pasta) -> list:
                 ilustrador.disponivel() else None
             if not foto and banco_imagens.disponivel():
                 foto = banco_imagens.buscar_foto(s.busca_imagem or "sales team", True, set())
+        progresso.detalhe(f"🎞️ animando a cena {i + 1} de {len(slides)}", 0.45 + 0.4 * i / len(slides))
         cv.video = animador.renderizar_cena(dados, duracoes[i], pasta / f"cena_{i + 1:02d}.mp4",
                                             inicio_global=inicios[i], total=total, foto=foto, semente=i)
         capas.append(animador.capa(dados, cv.imagem, foto))
     trilha = editor_video.escolher_musica(getattr(conteudo, "clima_musica", "") or "corporativa")
+    progresso.detalhe("🎬 juntando cenas, voz e música", 0.88)
     video = editor_video.montar_cenas(cenas_v, pasta / "reel.mp4", trilha)
     for f in pasta.glob("cena_*.mp4"):
         f.unlink(missing_ok=True)  # só o vídeo final fica guardado
@@ -152,8 +182,10 @@ def _status_pos_revisao(post: db.Post, parecer) -> None:
 def produzir(pauta: estrategista.Pauta, dia: date) -> db.Post:
     quando = estrategista.horario_para_iso(dia, pauta.horario)
     uso.ultimo_texto = ""
+    progresso.detalhe("✍️ escrevendo o texto" + (" e o roteiro" if pauta.formato == "reel" else ""), 0.05)
     conteudo = redator.escrever(pauta)
     quem = uso.ultimo_texto or ("exemplo fixo" if not settings().tem_ia else "")
+    progresso.detalhe("🔎 revisando o texto", 0.2)
     conteudo, parecer = revisor.revisar(pauta.formato, conteudo)
     post = db.salvar(db.Post(plataforma=pauta.plataforma, formato=pauta.formato, pilar=pauta.pilar,
                              agendado_para=quando, titulo=conteudo.titulo,
@@ -188,7 +220,11 @@ def refazer_fila(com_ia: bool = False) -> int:
     pendentes = [p for p in db.listar(limite=1000) if p.status in (db.AGUARDANDO, db.APROVADO, db.ERRO, db.RASCUNHO)
                  and p.pilar != "repost_autorizado"]
     feitos = 0
-    for p in [p for p in pendentes if "copia_do_post" not in p.conteudo]:
+    proprios = [p for p in pendentes if "copia_do_post" not in p.conteudo]
+    progresso.iniciar("Refazendo os posts da fila", max(1, len(proprios)))
+    for n, p in enumerate(proprios):
+        progresso.etapa(f"Post #{p.id} · {p.formato} de {p.agendado_para[8:10]}/{p.agendado_para[5:7]} "
+                        f"({n + 1} de {len(proprios)})", n)
         try:
             if com_ia and settings().tem_ia:
                 refazer_com_ia(p)
@@ -215,6 +251,7 @@ def refazer_fila(com_ia: bool = False) -> int:
         db.salvar(copia)
         feitos += 1
     log.info("Fila refeita: %d posts", feitos)
+    progresso.terminar(f"✅ {feitos} posts refeitos")
     return feitos
 
 
@@ -267,9 +304,18 @@ def gerar_dia(dia: date | None = None, incluir_passados: bool = False) -> list[d
             nome = {"youtube": "YouTube Short", "tiktok": "TikTok"}.get(pauta.plataforma, pauta.plataforma)
         relatorio.append({"horario": pauta.horario, "tipo": nome, "situacao": situacao, "detalhe": detalhe[:300]})
 
-    pautas = estrategista.planejar(dia)
+    progresso.iniciar(f"Produzindo o conteúdo de {dia.strftime('%d/%m')}", 1)
+    progresso.etapa("🧠 Estrategista planejando os assuntos do dia")
+    try:
+        pautas = estrategista.planejar(dia)
+    except Exception:
+        progresso.terminar("❌ Erro no planejamento (veja os logs)")
+        raise
+    ordem = sorted(pautas, key=lambda p: p.reaproveitar)
+    progresso.iniciar(f"Produzindo o conteúdo de {dia.strftime('%d/%m')}", len(ordem))
     # primeiro o conteúdo próprio; depois os vídeos que reaproveitam o Reel do dia
-    for pauta in sorted(pautas, key=lambda p: p.reaproveitar):
+    for n_item, pauta in enumerate(ordem, start=1):
+        progresso.etapa(f"{pauta.horario} · {_nome_pauta(pauta)} ({n_item} de {len(ordem)})", n_item - 1)
         quando = estrategista.horario_para_iso(dia, pauta.horario)
         if db.existe_no_dia(pauta.plataforma, pauta.formato, quando):
             anotar(pauta, "ja_existia")
@@ -296,7 +342,17 @@ def gerar_dia(dia: date | None = None, incluir_passados: bool = False) -> list[d
     feitos += importar_reposts(dia)
     log.info("%d posts criados para %s", len(feitos), dia)
     _salvar_relatorio(dia, sorted(relatorio, key=lambda r: r["horario"]))
+    erros = sum(r["situacao"] == "erro" for r in relatorio)
+    progresso.terminar(f"✅ {len(feitos)} posts criados" + (f" · ❌ {erros} com erro (veja “Última produção”)" if erros else ""))
     return feitos
+
+
+def _nome_pauta(pauta) -> str:
+    if pauta.plataforma != "instagram":
+        return {"youtube": "▶️ YouTube Short (cópia do Reel)", "tiktok": "🎵 TikTok (cópia do Reel)"}.get(pauta.plataforma, "")
+    if pauta.formato == "reel":
+        return "🎞️ Vídeo animado" if e_motion(pauta.pilar) else "🎬 Reel (vídeo)"
+    return {"story": "📱 Story", "feed": "🖼️ Post do feed", "carrossel": "🖼️ Carrossel"}.get(pauta.formato, pauta.formato)
 
 
 def _salvar_relatorio(dia: date, itens: list[dict]) -> None:

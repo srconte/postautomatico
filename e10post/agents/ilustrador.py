@@ -1,8 +1,9 @@
 """Agente Ilustrador: cria imagens exclusivas com a API de imagens da OpenAI (gpt-image).
 
-O Claude (Redator) descreve a cena de cada post; o Ilustrador escolhe um estilo artístico
-diferente a cada post (para o feed não ficar repetitivo) e pede a imagem à OpenAI.
-O texto NUNCA vai dentro da imagem: o Designer escreve por cima, com as fontes e cores da marca.
+Dois modos (Ajustes → "Como a IA faz a imagem"):
+- "arte" (padrão): o GPT cria a ARTE INTEIRA do post (layout, foto/ilustração e o título escrito),
+  com uma direção de arte diferente a cada dia da semana. O sistema só coloca o logo.
+- "fundo": o GPT cria só a imagem de fundo, sem texto; o Designer escreve o texto por cima.
 """
 from __future__ import annotations
 
@@ -38,6 +39,78 @@ ESTILOS_ARTE = [
     "top-down flat lay photograph of work objects",
     "dynamic low-angle photo with motion blur, energetic",
 ]
+
+
+# Direções de arte do modo "arte completa": mudam a cada dia e a cada formato,
+# para a semana não ficar com cara de modelo repetido (nem de "imagem de IA").
+DIRECOES_ARTE = [
+    ("Pôster tipográfico", "bold typographic poster: the headline is the hero, set in huge heavy condensed sans-serif "
+     "letters filling most of the canvas over a solid brand-color background, with one small authentic photo cut-out "
+     "of a person overlapping the letters"),
+    ("Capa de revista", "editorial magazine cover: full-bleed authentic documentary-style photograph, natural light, "
+     "the headline in large elegant type over a calm area of the photo, refined and premium like a business magazine"),
+    ("Dividido foto + cor", "split layout: the top 55% is an authentic candid photograph, the bottom 45% is a flat "
+     "solid brand-color panel holding the headline in big bold type, clean straight division"),
+    ("Minimalista suíço", "minimal Swiss-style graphic design: lots of white or off-white space, strict grid, "
+     "headline left-aligned in strong black type, one bold geometric shape in the brand accent color, no photo clutter"),
+    ("Colagem de papel", "tactile paper collage: torn paper edges, cut-out photos of real people and work objects, "
+     "tape and paper textures, the headline as cut-out letters or bold type on a paper strip, handmade and warm"),
+    ("Duotone", "duotone photograph in the brand colors (high contrast, grainy), with a large bold condensed headline, "
+     "graphic and striking like a modern campaign poster"),
+    ("Quadro de vendas", "hand-drawn marker style on a real whiteboard or notebook page in a sales office, arrows, "
+     "circles and underlines, the headline handwritten in big neat marker letters, photographed realistically"),
+    ("Foto de celular", "native Instagram look: candid smartphone photo of a real everyday work moment, slightly "
+     "imperfect framing, with the headline on a bold sticker-like label, feels authentic not staged"),
+    ("Destaque 3D", "a single tasteful 3D object as hero (e.g. a router, a fiber cable spool, a phone with a chat, a "
+     "sales chart, a handshake trophy) in soft clay/matte render with soft shadows on a brand-color background, "
+     "headline in big clean type"),
+    ("Cinema", "cinematic film still: dramatic but natural lighting, shallow depth of field, real Brazilian "
+     "professionals in action, the headline in big bold type in the negative space, like a movie poster"),
+]
+
+
+def escolher_direcao(dia, formato: str, extra: int = 0) -> tuple[str, str]:
+    """Direção de arte do dia: muda todo dia e é diferente entre feed, story e carrossel."""
+    base = {"feed": 0, "story": 1, "carrossel": 2}.get(formato, 3)
+    return DIRECOES_ARTE[(dia.toordinal() * 3 + base * 4 + extra) % len(DIRECOES_ARTE)]
+
+
+def montar_prompt_arte(titulo: str, apoio: str, cena: str, direcao: str, formato: str) -> str:
+    v = marca().get("visual", {})
+    cores = ", ".join(c for c in (v.get("cor_primaria"), v.get("cor_secundaria"), v.get("cor_destaque")) if c)
+    titulo = " ".join(titulo.split())
+    apoio = " ".join(apoio.split())
+    linha_apoio = (f'and, smaller, this supporting line exactly: "{apoio}". ' if apoio and len(apoio.split()) <= 9
+                   else "")
+    tipo = {"story": "Instagram story", "carrossel": "Instagram carousel cover"}.get(formato, "Instagram feed post")
+    return (
+        f"Design a finished, scroll-stopping {tipo} (vertical). Art direction: {direcao}. "
+        f'Write this headline in Brazilian Portuguese EXACTLY as given, with correct accents and spelling: "{titulo}" '
+        + linha_apoio
+        + "No other words anywhere. "
+        f"Scene/idea: {cena.strip().rstrip('.')}. "
+        f"Brand palette (use it prominently): {cores}. "
+        + (f"Brand art direction: {v['direcao_de_imagem']}. " if v.get("direcao_de_imagem") else "")
+        + "Niche: a Brazilian company that trains sales, customer service and retention teams of internet "
+        "providers (ISPs, fiber optic telecom): sellers in stores and on the phone, fiber technicians, call centers, "
+        "small business owners in Brazilian cities. Real Brazilian people with natural skin and real clothes. "
+        "Look like work of a top human art director: intentional typography, strong hierarchy, good contrast. "
+        "Avoid AI clichés: no glowing holograms, no floating random icons, no plastic skin, no over-saturated HDR, "
+        "no fake sci-fi interfaces, no robots. "
+        "Leave the TOP-LEFT corner (about 30% of the width, 12% of the height) plain and empty: a logo goes there. "
+        "Keep all text and key elements well inside the frame, at least 10% away from every edge. "
+        "Do NOT draw any logo, brand name, watermark, website or social handle."
+    )
+
+
+def gerar_arte(titulo: str, apoio: str, cena: str, direcao: str, formato: str,
+               http: httpx.Client | None = None) -> Path | None:
+    """Arte completa do post feita pelo GPT (texto incluso). None se não der: o post usa o modo de fundo."""
+    if not disponivel() or not titulo.strip():
+        return None
+    # letras pedem qualidade: no "Rascunho" o texto sai torto, então a arte completa usa no mínimo "Boa"
+    return _criar(montar_prompt_arte(titulo, apoio, cena or titulo, direcao, formato), "arte completa", http,
+                  qualidade_minima="medium")
 
 
 def disponivel() -> bool:
@@ -92,8 +165,11 @@ def gerar(cena: str, estilo_arte: str, http: httpx.Client | None = None) -> Path
     """Gera (ou reaproveita do cache) a imagem da cena. None se não der: o post usa o banco de fotos."""
     if not disponivel() or not cena.strip():
         return None
+    return _criar(montar_prompt(cena, estilo_arte), estilo_arte.split(",")[0], http)
+
+
+def _criar(prompt: str, rotulo: str, http: httpx.Client | None = None, qualidade_minima: str = "low") -> Path | None:
     s = settings()
-    prompt = montar_prompt(cena, estilo_arte)
     pasta = s.dir_dados / "ia_imagens"
     pasta.mkdir(parents=True, exist_ok=True)
     destino = pasta / (hashlib.sha1(f"{s.imagens_ia_modelo}|{prompt}".encode()).hexdigest()[:16] + ".jpg")
@@ -104,6 +180,9 @@ def gerar(cena: str, estilo_arte: str, http: httpx.Client | None = None) -> Path
         return None
     http = http or httpx.Client(timeout=180)
     modelo, qualidade = s.imagens_ia_modelo or MODELOS_RESERVA[0], s.imagens_ia_qualidade or "medium"
+    ordem = ["low", "medium", "high"]
+    if qualidade in ordem and qualidade_minima in ordem and ordem.index(qualidade) < ordem.index(qualidade_minima):
+        qualidade = qualidade_minima
     try:
         r, modelo = _pedir(http, prompt, qualidade)
         if r.status_code >= 400:
@@ -118,7 +197,7 @@ def gerar(cena: str, estilo_arte: str, http: httpx.Client | None = None) -> Path
         Image.open(io.BytesIO(bruto)).convert("RGB").save(destino, "JPEG", quality=92)
         _contar()
         uso.registrar("openai", modelo, "imagem", custo=uso.custo_imagem(modelo, qualidade))
-        log.info("Ilustrador: imagem criada (%s)", estilo_arte.split(",")[0])
+        log.info("Ilustrador: imagem criada (%s)", rotulo)
         return destino
     except Exception as e:  # noqa: BLE001
         log.warning("Ilustrador falhou: %s", e)

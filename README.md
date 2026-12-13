@@ -70,8 +70,8 @@ Tudo que você altera no painel vale **na hora** e fica salvo em `data/config/`
 Os agentes usam o **Claude** (API da Anthropic) como cérebro. O fluxo diário:
 
 ```
-19:00  Caçador procura tendências de telecom
-20:00  Estrategista → Redator → Revisor → Designer → Editor de Vídeo
+12:00  Caçador procura tendências de telecom
+14:00  Estrategista → Redator → Revisor → Designer → Editor de Vídeo
        (produz TODO o conteúdo do dia seguinte e coloca na fila)
        Você aprova no painel (ou deixa automático)
 Dia seguinte: Publicador posta cada item no horário
@@ -191,6 +191,17 @@ contador de estatística, listas com ✓, método em etapas (SPIN), conversa cli
 Assuntos em rodízio: SPIN Selling, quebra de objeção, estatísticas, storytelling, rapport, pitch, dicas. O roteiro é escrito pelo Claude Sonnet (fica ~US$ 0,05 por vídeo).
 Configure em **🗓️ Agenda → Vídeos animados**. A mesma tela mostra **quantos posts saem por dia, semana e mês**.
 
+
+## 🎨 Artes completas pelo GPT
+Em Ajustes → "Como a IA faz a imagem" → **Arte completa**, o GPT cria o post inteiro (layout, foto/ilustração e o título),
+sempre no nicho de vendas de provedores, e o sistema só coloca o logo. A direção de arte muda todo dia e é diferente entre
+feed, story e capa de carrossel (pôster tipográfico, capa de revista, foto + cor, minimalista, colagem, duotone,
+quadro de vendas, foto de celular, 3D, cinema). Nesse modo a qualidade mínima é "Boa".
+
+## ⏳ Produção na véspera e barra de progresso
+O conteúdo do dia seguinte é produzido às 14:00 da véspera (mude em 🗓️ Agenda). Se algo der erro, o sistema tenta de novo
+sozinho 2 h e 4 h depois. Enquanto produz, aparece no topo do painel uma barra com a etapa atual
+("animando a cena 3 de 8", "gravando a locução"...). Se o Gemini estiver lotado (erro 503), ele espera e tenta de novo.
 
 ## 🎼 Trilhas originais (sem direito autoral)
 

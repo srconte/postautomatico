@@ -17,13 +17,13 @@ from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from PIL import Image
 
-from . import agendador, config, db, uso
+from . import agendador, config, db, progresso, uso
 from .agents import banco_imagens, cacador, designer, diretor, estrategista, publicador
 from .agents.redator import Slide
 from .config import DIR_ASSETS_USUARIO, agenda, marca, pilares, settings
@@ -72,14 +72,24 @@ _tarefas: dict[str, str] = {}
 def em_segundo_plano(nome: str, fn, *args) -> None:
     def rodar():
         _tarefas[nome] = nome
+        progresso.iniciar(nome, 1)
+        progresso.etapa(nome)
         try:
             fn(*args)
-        except Exception:
+            if progresso.ler().get("ativo"):
+                progresso.terminar(f"✅ {nome}: pronto")
+        except Exception as e:
             log.exception("Erro em %s", nome)
+            progresso.terminar(f"❌ {nome}: {type(e).__name__}: {str(e)[:200]}")
         finally:
             _tarefas.pop(nome, None)
     if nome not in _tarefas:
         threading.Thread(target=rodar, daemon=True).start()
+
+
+@app.get("/progresso")
+def ver_progresso(_=Depends(autenticar)):
+    return JSONResponse(progresso.ler())
 
 
 def render(request: Request, nome: str, menu: str, titulo: str, **ctx) -> HTMLResponse:
@@ -538,7 +548,7 @@ async def salvar_ajustes(request: Request, _=Depends(autenticar)):
     novos = {k: str(f.get(k, "")).strip() for k in
              ("anthropic_api_key", "anthropic_model", "modo_ia", "ig_user_id", "ig_token", "ig_api_base", "url_publica",
               "fuso_horario", "pexels_api_key", "pixabay_api_key", "voz_provedor", "voz_nome", "voz_velocidade",
-              "volume_musica", "elevenlabs_api_key", "elevenlabs_voz_id", "openai_api_key", "fonte_imagens",
+              "volume_musica", "elevenlabs_api_key", "elevenlabs_voz_id", "openai_api_key", "fonte_imagens", "imagens_ia_modo",
               "imagens_ia_modelo", "imagens_ia_qualidade", "imagens_ia_limite_dia", "gemini_api_key", "gemini_modelo",
               "ia_texto", "ia_pesquisa") if k in f}
     novos["modo_teste"] = "modo_teste" in f

@@ -110,6 +110,26 @@ def _gemini_substituto(r: httpx.Response, atual: str, http: httpx.Client) -> str
     return sorted(flash, key=lambda n: ("preview" in n, n), reverse=False)[0] if flash else ""
 
 
+ESPERAS_GEMINI = (4, 12, 30)  # segundos entre as tentativas quando o Google está sobrecarregado
+
+
+def _postar_gemini(http: httpx.Client, modelo: str, corpo: dict) -> httpx.Response:
+    """'High demand' / 503 / 429 costumam passar em segundos: tenta de novo antes de desistir."""
+    import time
+    r = None
+    for espera in (0, *ESPERAS_GEMINI):
+        if espera:
+            log.info("Gemini ocupado (%s); tentando de novo em %ss", r.status_code, espera)
+            time.sleep(espera)
+        r = http.post(GEMINI_URL.format(modelo=modelo), json=corpo,
+                      headers={"x-goog-api-key": settings().gemini_api_key})
+        if r.status_code not in (429, 500, 502, 503, 504):
+            return r
+        if r.status_code == 429 and "per day" in _msg_gemini(r).lower():
+            return r  # cota do dia acabou: não adianta esperar
+    return r
+
+
 def gemini(sistema: str, pedido: str | list, json_mode: bool = False, buscar: bool = False,
            http: httpx.Client | None = None, tarefa: str = "") -> str:
     s = settings()
@@ -121,13 +141,13 @@ def gemini(sistema: str, pedido: str | list, json_mode: bool = False, buscar: bo
         corpo["tools"] = [{"google_search": {}}]
     http = http or httpx.Client(timeout=180)
     modelo = s.gemini_modelo or GEMINI_PADRAO
-    r = http.post(GEMINI_URL.format(modelo=modelo), json=corpo, headers={"x-goog-api-key": s.gemini_api_key})
+    r = _postar_gemini(http, modelo, corpo)
     if r.status_code >= 400 and (novo := _gemini_substituto(r, modelo, http)):
         # o Google aposentou o modelo: troca sozinho pelo indicado e guarda
         log.warning("Gemini: modelo %s aposentado; usando %s", modelo, novo)
         salvar_ajustes({"gemini_modelo": novo})
         modelo = novo
-        r = http.post(GEMINI_URL.format(modelo=modelo), json=corpo, headers={"x-goog-api-key": s.gemini_api_key})
+        r = _postar_gemini(http, modelo, corpo)
     if r.status_code >= 400:
         raise ErroLLM(f"Gemini: {_msg_gemini(r)}")
     dados = r.json()

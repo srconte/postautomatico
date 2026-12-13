@@ -32,7 +32,7 @@ _sched: BackgroundScheduler | None = None
 
 def _programar_horarios(sched: BackgroundScheduler) -> None:
     ag = agenda()
-    h, m = _hm(ag.get("hora_tendencias", "19:00"))
+    h, m = _hm(ag.get("hora_tendencias", "12:00"))
     fuso = settings().fuso
     # likes/views dos seus posts: todo dia (não gasta IA)
     sched.add_job(lambda: _seguro("desempenho", analista.atualizar), CronTrigger(hour=h, minute=m, timezone=fuso),
@@ -43,9 +43,24 @@ def _programar_horarios(sched: BackgroundScheduler) -> None:
     sched.add_job(lambda: _seguro("tendencias", cacador.cacar), CronTrigger(hour=h, minute=m, timezone=fuso, **quando),
                   id="tendencias", replace_existing=True)
 
-    h, m = _hm(ag.get("hora_geracao", "20:00"))
+    h, m = _hm(ag.get("hora_geracao", "14:00"))
     sched.add_job(lambda: _seguro("gerar", gerar_dia, amanha()), CronTrigger(hour=h, minute=m, timezone=settings().fuso),
                   id="gerar", replace_existing=True)
+    # repescagem: o que deu erro é refeito sozinho 2 h e 4 h depois (o que já existe não é refeito)
+    for extra in (2, 4):
+        sched.add_job(lambda: _seguro("repescagem", repescar), CronTrigger(hour=(h + extra) % 24, minute=m,
+                      timezone=settings().fuso), id=f"repescagem_{extra}h", replace_existing=True)
+
+
+def repescar() -> int:
+    """Refaz só se a última produção (do dia seguinte) teve erro ou ficou faltando algo."""
+    from .orquestrador import ultima_producao
+    rel = ultima_producao()
+    alvo = amanha()
+    if rel.get("dia") == alvo.isoformat() and not any(i["situacao"] in ("erro", "sem_reel") for i in rel.get("itens", [])):
+        return 0
+    log.info("Repescagem: refazendo o que faltou para %s", alvo)
+    return len(gerar_dia(alvo))
 
 
 def reprogramar() -> None:
