@@ -112,3 +112,21 @@ def test_trilha_pelo_clima():
         (pasta / n).write_bytes(b"x")
     assert editor_video.escolher_musica("motivacional").name == "motivacional-epic.mp3"
     assert editor_video.escolher_musica("Calma").name == "calma-1.mp3"
+
+
+def test_modelo_de_imagem_inexistente_troca_sozinho(monkeypatch):
+    config.salvar_ajustes({"openai_api_key": "sk", "fonte_imagens": "ia", "imagens_ia_modelo": "gpt-image-1-mini"})
+    modelos = []
+
+    def r(req):
+        m = json.loads(req.content)["model"]
+        modelos.append(m)
+        if m == "gpt-image-1-mini":
+            return httpx.Response(400, json={"error": {"message": "The model 'gpt-image-1-mini' does not exist.",
+                                                       "param": "model", "code": "invalid_value"}})
+        return httpx.Response(200, json={"data": [{"b64_json": _png()}]})
+    cliente = httpx.Client(transport=httpx.MockTransport(r))
+    monkeypatch.setattr(ilustrador.httpx, "Client", lambda *a, **k: cliente)
+    ok, msg = ilustrador.testar()
+    assert ok and "gpt-image-1" in msg and modelos == ["gpt-image-1-mini", "gpt-image-1"]
+    assert settings().imagens_ia_modelo == "gpt-image-1"  # guardou o que funciona

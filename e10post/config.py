@@ -47,7 +47,7 @@ CAMPOS_AJUSTES = {
     "ia_texto": ("IA_TEXTO", "gemini"),
     "ia_pesquisa": ("IA_PESQUISA", "gemini"),
     "fonte_imagens": ("FONTE_IMAGENS", "ia"),
-    "imagens_ia_modelo": ("IMAGENS_IA_MODELO", "gpt-image-1-mini"),
+    "imagens_ia_modelo": ("IMAGENS_IA_MODELO", "gpt-image-1"),
     "imagens_ia_qualidade": ("IMAGENS_IA_QUALIDADE", "medium"),
     "imagens_ia_limite_dia": ("IMAGENS_IA_LIMITE_DIA", "8"),
     "fuso_horario": ("FUSO_HORARIO", "America/Sao_Paulo"),
@@ -116,7 +116,7 @@ class Settings:
     ia_texto: str = "gemini"
     ia_pesquisa: str = "gemini"
     fonte_imagens: str = "ia"
-    imagens_ia_modelo: str = "gpt-image-1-mini"
+    imagens_ia_modelo: str = "gpt-image-1"
     imagens_ia_qualidade: str = "medium"
     imagens_ia_limite_dia: str = "8"
     voz_provedor: str = "edge"

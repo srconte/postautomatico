@@ -19,7 +19,7 @@ import httpx
 from PIL import Image
 
 from .. import uso
-from ..config import marca, settings
+from ..config import marca, salvar_ajustes, settings
 
 log = logging.getLogger(__name__)
 
@@ -103,10 +103,9 @@ def gerar(cena: str, estilo_arte: str, http: httpx.Client | None = None) -> Path
         log.info("Ilustrador: limite diário de imagens atingido; usando banco de fotos")
         return None
     http = http or httpx.Client(timeout=180)
-    modelo, qualidade = s.imagens_ia_modelo or "gpt-image-1-mini", s.imagens_ia_qualidade or "medium"
+    modelo, qualidade = s.imagens_ia_modelo or MODELOS_RESERVA[0], s.imagens_ia_qualidade or "medium"
     try:
-        r = http.post(URL, headers={"Authorization": f"Bearer {s.openai_api_key}"}, json={
-            "model": modelo, "prompt": prompt, "n": 1, "size": "1024x1536", "quality": qualidade})
+        r, modelo = _pedir(http, prompt, qualidade)
         if r.status_code >= 400:
             log.warning("OpenAI recusou a imagem: %s", r.text[:400])
             uso.registrar("openai", modelo, "imagem", ok=False, erro=f"{r.status_code}: {r.text[:300]}")
@@ -127,15 +126,43 @@ def gerar(cena: str, estilo_arte: str, http: httpx.Client | None = None) -> Path
         return None
 
 
+# Se o modelo escolhido não existir na sua conta, tenta estes (e guarda o que funcionar)
+MODELOS_RESERVA = ("gpt-image-1", "gpt-image-1.5", "gpt-image-1-mini")
+
+
+def _modelo_inexistente(r: httpx.Response) -> bool:
+    if r.status_code not in (400, 404):
+        return False
+    try:
+        erro = r.json().get("error", {})
+    except ValueError:
+        return False
+    msg = str(erro.get("message", "")).lower()
+    return erro.get("param") == "model" or "does not exist" in msg or erro.get("code") == "model_not_found"
+
+
+def _pedir(http: httpx.Client, prompt: str, qualidade: str) -> tuple[httpx.Response, str]:
+    s = settings()
+    escolhido = s.imagens_ia_modelo or MODELOS_RESERVA[0]
+    r = None
+    for modelo in dict.fromkeys((escolhido, *MODELOS_RESERVA)):
+        r = http.post(URL, headers={"Authorization": f"Bearer {s.openai_api_key}"}, json={
+            "model": modelo, "prompt": prompt, "n": 1, "size": "1024x1536", "quality": qualidade})
+        if not _modelo_inexistente(r):
+            if modelo != escolhido and r.status_code < 400:
+                log.info("Ilustrador: modelo %s não existe; usando %s", escolhido, modelo)
+                salvar_ajustes({"imagens_ia_modelo": modelo})
+            return r, modelo
+    return r, escolhido
+
+
 def testar() -> tuple[bool, str]:
     """Gera uma imagem de teste e devolve (ok, mensagem)."""
     if not settings().openai_api_key:
         return False, "Falta a chave da OpenAI."
     s = settings()
-    r = httpx.post(URL, timeout=180, headers={"Authorization": f"Bearer {s.openai_api_key}"}, json={
-        "model": s.imagens_ia_modelo or "gpt-image-1-mini", "n": 1, "size": "1024x1536", "quality": "low",
-        "prompt": montar_prompt("A confident Brazilian salesperson with a headset smiling at a customer", random.choice(ESTILOS_ARTE))})
-    modelo = s.imagens_ia_modelo or "gpt-image-1-mini"
+    r, modelo = _pedir(httpx.Client(timeout=180), montar_prompt(
+        "A confident Brazilian salesperson with a headset smiling at a customer", random.choice(ESTILOS_ARTE)), "low")
     if r.status_code >= 400:
         uso.registrar("openai", modelo, "teste", ok=False, erro=f"{r.status_code}: {r.text[:300]}")
         try:
@@ -148,4 +175,4 @@ def testar() -> tuple[bool, str]:
     destino.parent.mkdir(parents=True, exist_ok=True)
     Image.open(io.BytesIO(bruto)).convert("RGB").save(destino, "JPEG", quality=90)
     uso.registrar("openai", modelo, "teste", custo=uso.custo_imagem(modelo, "low"))
-    return True, "Imagem de teste criada."
+    return True, f"Imagem de teste criada (modelo {modelo})."
