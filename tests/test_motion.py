@@ -59,3 +59,28 @@ def test_tela_agenda_motion_e_resumo():
     assert config.config_motion()["dias"] == ["qua"]
     quarta = estrategista.montar_grade(date(2031, 3, 5))
     assert [p.pilar for p in quarta if p.formato == "reel" and p.horario == "19:15"] == ["motion_objecao"]
+
+
+def test_relatorio_da_producao_explica_o_que_aconteceu(monkeypatch):
+    from e10post import orquestrador
+    original = orquestrador.produzir
+
+    def produzir(pauta, dia):
+        if pauta.formato == "story" and pauta.horario == "12:30":
+            raise RuntimeError("Gemini fora do ar")
+        return original(pauta, dia)
+    monkeypatch.setattr(orquestrador, "produzir", produzir)
+    orquestrador.gerar_dia(date(2031, 4, 9), incluir_passados=True)
+    rel = orquestrador.ultima_producao()
+    assert rel["dia"] == "2031-04-09"
+    erro = [r for r in rel["itens"] if r["situacao"] == "erro"]
+    assert len(erro) == 1 and "Gemini fora do ar" in erro[0]["detalhe"]
+    assert any(r["tipo"] == "Reel" and r["situacao"] == "criado" for r in rel["itens"])
+    # dia passado sem incluir_passados: tudo "horário passou"
+    orquestrador.gerar_dia(date(2020, 1, 1))
+    assert {r["situacao"] for r in orquestrador.ultima_producao()["itens"]} == {"horario_passou"}
+    from fastapi.testclient import TestClient
+    from e10post.agents import diretor
+    monkeypatch.setattr(diretor, "briefing_salvo", lambda: {"texto": "x"})
+    with TestClient(web.app) as c:
+        assert "Última produção" in c.get("/", auth=AUTH).text

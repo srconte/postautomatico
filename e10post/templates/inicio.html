@@ -34,6 +34,19 @@
     </table>
   </div>
 </div>
+{% if producao and producao.itens %}
+<div class="card" style="margin-top:20px"><h3>📋 Última produção: conteúdo de {{ producao.dia[8:10] }}/{{ producao.dia[5:7] }}
+  <small class="mini">(terminou {{ producao.terminou_em[8:10] }}/{{ producao.terminou_em[5:7] }} às {{ producao.terminou_em[11:16] }})</small></h3>
+  <table><tr><th>Horário</th><th>Tipo</th><th>Resultado</th></tr>
+  {% for r in producao.itens %}<tr><td>{{ r.horario }}</td><td>{{ r.tipo }}</td><td>{{ {
+    'criado': '✅ criado',
+    'ja_existia': '✔️ já estava na fila',
+    'horario_passou': '⏭️ não criado: o horário já tinha passado',
+    'sem_reel': '⏭️ não postou: o dia não tem Reel',
+    'erro': '❌ erro'}.get(r.situacao, r.situacao) }}{% if r.detalhe %} <span class="mini"{% if r.situacao == 'erro' %} style="color:#dc3545"{% endif %}>· {{ r.detalhe }}</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% if producao.itens|selectattr('situacao','equalto','horario_passou')|list %}<p class="mini">Gerou o dia depois do horário de alguns posts? Use “Gerar conteúdo de amanhã”, que é o normal (o sistema já faz isso sozinho às {{ agenda_geracao or '20:00' }}).</p>{% endif %}
+</div>{% endif %}
 <h2 style="margin-top:28px">Próximos posts</h2>
 <div class="grid">{% for p in proximos %}{{ card(p) }}{% else %}<p>Nenhum post na fila. Clique em “Gerar conteúdo”.</p>{% endfor %}</div>
 {% endblock %}

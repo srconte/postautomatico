@@ -258,13 +258,24 @@ def gerar_dia(dia: date | None = None, incluir_passados: bool = False) -> list[d
     dia = dia or agora.date()
     log.info("Gerando conteúdo de %s", dia)
     feitos: list[db.Post] = []
+    relatorio: list[dict] = []
+
+    def anotar(pauta, situacao: str, detalhe: str = ""):
+        nome = "Vídeo animado" if e_motion(pauta.pilar) and pauta.plataforma == "instagram" else {
+            "reel": "Reel", "story": "Story", "feed": "Feed", "carrossel": "Carrossel"}.get(pauta.formato, pauta.formato)
+        if pauta.plataforma != "instagram":
+            nome = {"youtube": "YouTube Short", "tiktok": "TikTok"}.get(pauta.plataforma, pauta.plataforma)
+        relatorio.append({"horario": pauta.horario, "tipo": nome, "situacao": situacao, "detalhe": detalhe[:300]})
+
     pautas = estrategista.planejar(dia)
     # primeiro o conteúdo próprio; depois os vídeos que reaproveitam o Reel do dia
     for pauta in sorted(pautas, key=lambda p: p.reaproveitar):
         quando = estrategista.horario_para_iso(dia, pauta.horario)
         if db.existe_no_dia(pauta.plataforma, pauta.formato, quando):
+            anotar(pauta, "ja_existia")
             continue
         if not incluir_passados and datetime.fromisoformat(quando) < agora:
+            anotar(pauta, "horario_passou")
             continue  # horário já passou
         try:
             if pauta.reaproveitar:
@@ -272,15 +283,35 @@ def gerar_dia(dia: date | None = None, incluir_passados: bool = False) -> list[d
                 reel = _reel_do_dia(dia)
                 if reel:
                     feitos.append(_clonar_video(reel, pauta, quando))
+                    anotar(pauta, "criado", "mesmo vídeo do Reel")
                 else:
                     log.info("Sem Reel em %s: %s não posta hoje", dia, pauta.plataforma)
+                    anotar(pauta, "sem_reel")
                 continue
             feitos.append(produzir(pauta, dia))
-        except Exception:  # um post com problema não derruba o dia inteiro
+            anotar(pauta, "criado")
+        except Exception as e:  # um post com problema não derruba o dia inteiro
             log.exception("Falha produzindo %s %s %s", pauta.plataforma, pauta.formato, pauta.horario)
+            anotar(pauta, "erro", f"{type(e).__name__}: {e}")
     feitos += importar_reposts(dia)
     log.info("%d posts criados para %s", len(feitos), dia)
+    _salvar_relatorio(dia, sorted(relatorio, key=lambda r: r["horario"]))
     return feitos
+
+
+def _salvar_relatorio(dia: date, itens: list[dict]) -> None:
+    import json
+    dados = {"dia": dia.isoformat(), "terminou_em": datetime.now(settings().fuso).isoformat(timespec="minutes"),
+             "itens": itens}
+    (settings().dir_dados / "ultima_producao.json").write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+
+
+def ultima_producao() -> dict:
+    import json
+    try:
+        return json.loads((settings().dir_dados / "ultima_producao.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
 
 
 def _reel_do_dia(dia: date) -> db.Post | None:

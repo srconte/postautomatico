@@ -27,7 +27,7 @@ from . import agendador, config, db, uso
 from .agents import banco_imagens, cacador, designer, diretor, estrategista, publicador
 from .agents.redator import Slide
 from .config import DIR_ASSETS_USUARIO, agenda, marca, pilares, settings
-from .orquestrador import amanha, conteudo_do_post, gerar_dia, refazer_com_ia, renderizar
+from .orquestrador import amanha, conteudo_do_post, gerar_dia, refazer_com_ia, renderizar, ultima_producao
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logging.getLogger("apscheduler").setLevel(logging.WARNING)
@@ -171,7 +171,7 @@ def inicio(request: Request, _=Depends(autenticar)):
     }
     proximos = sorted((p for p in todos if p.status in (db.AGUARDANDO, db.APROVADO)), key=lambda p: p.agendado_para)[:8]
     return render(request, "inicio.html", "inicio", "Início", n=n, proximos=proximos, hoje=hoje, tem_musica=bool(_musicas()),
-                  gasto_mes=uso.total_mes(),
+                  gasto_mes=uso.total_mes(), producao=ultima_producao(),
                   amanha=amanha().isoformat(), execucoes=agendador.proximas_execucoes())
 
 
@@ -278,7 +278,8 @@ def refazer_fila(com_ia: str | None = Form(None), _=Depends(autenticar)):
 def gerar(dia: str = Form(...), _=Depends(autenticar)):
     d = date.fromisoformat(dia)
     em_segundo_plano(f"Agentes produzindo o conteúdo de {d.strftime('%d/%m')}", gerar_dia, d)
-    return voltar("/", "Os agentes começaram a trabalhar.")
+    return voltar("/", "Os agentes começaram a trabalhar. Leva de 2 a 6 minutos (vídeos são a parte mais demorada). "
+                       "Atualize a página: quando terminar, aparece o relatório “Última produção” aqui no Início.")
 
 
 # ======================================================================
