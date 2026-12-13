@@ -21,33 +21,34 @@ Num dia sem Reel, eles não postam.</p>
       <div><label>Visibilidade</label><select name="privacidade">
         {% for v, n in [('public','Público'),('unlisted','Não listado'),('private','Privado')] %}<option value="{{ v }}" {{ 'selected' if s.youtube_privacidade==v }}>{{ n }}</option>{% endfor %}</select></div>
     </div>
-    <label>ID do cliente OAuth <small>(termina em .apps.googleusercontent.com)</small></label>
-    <input type="text" name="youtube_client_id" value="{{ s.youtube_client_id }}">
-    {{ chave('youtube_client_secret', 'Chave secreta do cliente', s.youtube_client_secret, 'GOCSPX-...') }}
-    <div style="margin-top:12px"><button class="btn cinza" name="acao" value="salvar">💾 Salvar</button>
-      <button class="btn azul" name="acao" value="conectar">🔗 Salvar e conectar YouTube</button>
+    <div style="margin-top:12px">
+      {% if not s.youtube_refresh_token %}<button class="btn azul" name="acao" value="conectar" style="font-size:17px;padding:12px 20px">🔗 Conectar YouTube</button>
+      {% else %}<button class="btn cinza" name="acao" value="conectar">🔄 Trocar de canal</button>{% endif %}
+      <button class="btn cinza" name="acao" value="salvar">💾 Salvar</button>
       {% if s.youtube_refresh_token %}<button class="btn verm" name="acao" value="desconectar" onclick="return confirm('Desconectar o YouTube?')">Desconectar</button>{% endif %}</div>
+    <p class="mini">Você só entra na sua conta Google, digita um código e clica em <b>Permitir</b>. Nada de chave para copiar.</p>
+    <details style="margin-top:14px" {{ 'open' if not (s.youtube_client_id and s.youtube_client_secret) }}><summary><b>Configuração do app do Google</b> <small>(feita uma vez por quem instala o sistema)</small></summary>
+      {% if s.youtube_client_id and s.youtube_client_secret %}<p class="faixa ok">✅ App do Google configurado. Não precisa mexer aqui.</p>{% endif %}
+      <ol style="line-height:1.7;font-size:14px">
+        <li><b>console.cloud.google.com</b> → crie um projeto → <b>APIs e serviços → Biblioteca</b> → <b>YouTube Data API v3</b> → <b>Ativar</b>.</li>
+        <li><b>Tela de consentimento OAuth</b> → <b>Externo</b> → nome e e-mail → salve → <b>Publicar aplicativo</b>.</li>
+        <li><b>Credenciais → Criar credenciais → ID do cliente OAuth</b> → tipo <b>TVs e dispositivos de entrada limitada</b>.</li>
+        <li>Cole o ID e a chave secreta abaixo e clique em <b>Conectar YouTube</b>. (Ou coloque no <code>.env</code> do servidor: YOUTUBE_CLIENT_ID e YOUTUBE_CLIENT_SECRET.)</li>
+      </ol>
+      <label>ID do cliente OAuth <small>(termina em .apps.googleusercontent.com)</small></label>
+      <input type="text" name="youtube_client_id" placeholder="{{ s.youtube_client_id or '123-abc.apps.googleusercontent.com' }}">
+      {{ chave('youtube_client_secret', 'Chave secreta do cliente', s.youtube_client_secret, 'GOCSPX-...') }}
+      <p class="mini">⚠️ Regras do Google: projetos novos enviam vídeos como <b>privados</b> até passar pela auditoria gratuita
+      (“YouTube API Services – Audit and Quota Extension Form”). Já tem um app do tipo “Aplicativo da Web”?
+      <button class="btn cinza" name="acao" value="conectar_web" style="padding:2px 8px;font-size:12px">conectar pelo jeito antigo</button></p>
+    </details>
   </form>
   {% if not s.url_publica.startswith('https') %}
-  <form method="post" action="/canais/youtube/codigo" style="margin-top:14px">
-    <label>Depois do login, o navegador abriu uma página de erro (“localhost”)? <small>Normal. Copie o endereço inteiro da barra e cole aqui:</small></label>
+  <details style="margin-top:8px"><summary class="mini">Jeito antigo: o navegador abriu uma página de erro “localhost”?</summary>
+  <form method="post" action="/canais/youtube/codigo" style="margin-top:8px">
     <input type="text" name="endereco" placeholder="http://localhost:8010/youtube/callback?state=...&code=...">
     <button class="btn verde" style="margin-top:8px">Concluir conexão</button>
-  </form>{% endif %}
-  <details style="margin-top:14px"><summary><b>Como configurar (10 minutos, uma vez só)</b></summary>
-    <ol style="line-height:1.7;font-size:14px">
-      <li>Entre em <b>console.cloud.google.com</b> com a conta Google do canal → crie um projeto “E10 Posts”.</li>
-      <li><b>APIs e serviços → Biblioteca</b> → procure <b>YouTube Data API v3</b> → <b>Ativar</b>.</li>
-      <li><b>Tela de consentimento OAuth</b> → tipo <b>Externo</b> → preencha nome e e-mail → salve.
-        Depois clique em <b>Publicar aplicativo</b> (em modo “Teste” o login vence a cada 7 dias).</li>
-      <li><b>Credenciais → Criar credenciais → ID do cliente OAuth</b> → tipo <b>Aplicativo da Web</b>.</li>
-      <li>Em <b>URIs de redirecionamento autorizados</b> coloque exatamente:<br><code>{{ yt_redirect }}</code></li>
-      <li>Copie o <b>ID do cliente</b> e a <b>Chave secreta</b>, cole aqui e clique em <b>Salvar e conectar</b>.</li>
-      <li>Na tela do Google pode aparecer “O Google não verificou este app”: clique em <b>Avançado → Acessar</b> (o app é seu).</li>
-    </ol>
-    <p class="mini">⚠️ Regra do Google: projetos novos enviam vídeos como <b>privados</b> até passar pela auditoria gratuita
-    (“YouTube API Services – Audit and Quota Extension Form”). Depois da aprovação, os vídeos saem públicos automaticamente.</p>
-  </details>
+  </form></details>{% endif %}
 </div>
 <!-- ===================== TIKTOK ===================== -->
 <div class="card">

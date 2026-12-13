@@ -139,7 +139,7 @@ def test_tela_canais_conectar_e_callback(monkeypatch):
     with TestClient(web.app) as c:
         assert "YouTube Shorts" in c.get("/canais", auth=AUTH).text
         r = c.post("/canais/youtube", auth=AUTH, follow_redirects=False, data={
-            "acao": "conectar", "ativo": "on", "horario": "18:45", "privacidade": "public",
+            "acao": "conectar_web", "ativo": "on", "horario": "18:45", "privacidade": "public",
             "youtube_client_id": "cid", "youtube_client_secret": "seg"})
         assert r.headers["location"].startswith(youtube.AUTH_URL)
         st = parse_qs(urlparse(r.headers["location"]).query)["state"][0]
@@ -152,6 +152,51 @@ def test_tela_canais_conectar_e_callback(monkeypatch):
         r = c.post("/canais/youtube", auth=AUTH, data={"acao": "desconectar"})
         assert settings().youtube_refresh_token == "" and not agenda()["youtube"]["ativo"]
         assert settings().youtube_client_secret == "seg"  # chave continua salva
+
+
+def test_youtube_conectar_com_codigo(monkeypatch):
+    """Jeito fácil: clicar em Conectar, digitar o código no Google, Permitir."""
+    from e10post import web
+    config.salvar_ajustes({"youtube_client_id": "cid", "youtube_client_secret": "seg"})
+    respostas = iter(["authorization_pending", "ok"])
+
+    def r(req):
+        corpo = parse_qs(req.content.decode()) if req.content else {}
+        if req.url.path == "/device/code":
+            assert corpo["scope"] == [youtube.ESCOPO_CODIGO] and corpo["client_id"] == ["cid"]
+            return httpx.Response(200, json={"device_code": "dev1", "user_code": "ABCD-EFGH", "expires_in": 1800,
+                                             "interval": 5, "verification_url": "https://www.google.com/device"})
+        if req.url.path == "/token":
+            assert corpo["device_code"] == ["dev1"] and corpo["client_secret"] == ["seg"]
+            if next(respostas) == "authorization_pending":
+                return httpx.Response(428, json={"error": "authorization_pending"})
+            return httpx.Response(200, json={"access_token": "a", "refresh_token": "rdev"})
+        if req.url.path.endswith("/channels"):
+            return httpx.Response(200, json={"items": [{"snippet": {"title": "E10 Educacional"}}]})
+        return httpx.Response(404)
+    cli = _cliente(r)
+    monkeypatch.setattr(youtube.httpx, "Client", lambda *a, **k: cli)
+    with TestClient(web.app) as c:
+        html = c.get("/canais", auth=AUTH).text
+        assert "Conectar YouTube" in html and "App do Google configurado" in html
+        r = c.post("/canais/youtube", auth=AUTH, data={"acao": "conectar", "horario": "19:00"})
+        assert "ABCD-EFGH" in r.text and "google.com/device" in r.text
+        assert c.get("/canais/youtube/status", auth=AUTH).json() == {"estado": "esperando"}
+        d = c.get("/canais/youtube/status", auth=AUTH).json()
+        assert d["estado"] == "ok" and "E10 Educacional" in d["msg"]
+        assert settings().youtube_refresh_token == "rdev" and settings().youtube_canal == "E10 Educacional"
+        assert settings().youtube_client_id == "cid"  # campo vazio no formulário não apaga o app
+
+
+def test_youtube_codigo_erros(monkeypatch):
+    config.salvar_ajustes({"youtube_client_id": "web-cid", "youtube_client_secret": "s"})
+    cli = _cliente(lambda req: httpx.Response(401, json={"error": "invalid_client"}))
+    import pytest
+    with pytest.raises(youtube.ErroYouTube, match="TVs e dispositivos"):
+        youtube.iniciar_codigo(cli)
+    cli = _cliente(lambda req: httpx.Response(428, json={"error": "access_denied"}))
+    with pytest.raises(youtube.ErroYouTube, match="Permitir"):
+        youtube.verificar_codigo("d", cli)
 
 
 def test_reel_com_voz_e_musica(monkeypatch, tmp_path):

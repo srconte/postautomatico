@@ -202,6 +202,22 @@ do dia (nenhum vídeo extra é criado, nenhuma IA a mais é gasta). Dia sem Reel
 
 O passo a passo completo aparece na própria tela do painel.
 
+
+## ▶️ YouTube para vender (cliente só clica em Conectar)
+
+Para o cliente final: **📺 YouTube e TikTok → Conectar YouTube** → abre a página do Google → entra na conta do canal → digita o código que aparece no painel → **Permitir**. Não precisa de domínio, HTTPS nem copiar chave.
+
+Para isso funcionar, quem vende/instala cria **um único app do Google** (vale para todos os clientes):
+
+1. console.cloud.google.com → projeto "E10 Post" → ativar **YouTube Data API v3**.
+2. Tela de consentimento OAuth → **Externo** → **Publicar aplicativo**.
+3. Credenciais → ID do cliente OAuth → tipo **TVs e dispositivos de entrada limitada**.
+4. Coloque `YOUTUBE_CLIENT_ID` e `YOUTUBE_CLIENT_SECRET` no `.env` de cada instalação (o cliente nunca vê).
+
+Antes de vender em escala (regras do Google, não dá para pular):
+- **Verificação do app** (o escopo do YouTube é "sensível"): pede site, política de privacidade, termos e um vídeo mostrando o uso. Até ser verificado, aparece "Google não verificou este app" (dá para seguir em Avançado → Acessar) e o limite é de 100 contas.
+- **Auditoria da API do YouTube** (formulário "YouTube API Services – Audit and Quota Extension"): até aprovar, os vídeos enviados ficam **privados**. A aprovação também aumenta a cota diária, que é dividida entre todos os clientes do mesmo app.
+
 ## Próximas ideias
 - Relatório semanal de desempenho (insights do Instagram) para o Estrategista aprender
   o que funciona; imagens com fotos reais da E10; legendas/narração nos reels.

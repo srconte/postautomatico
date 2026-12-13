@@ -1,6 +1,12 @@
 """YouTube Shorts (YouTube Data API v3 + login do Google).
 
-Configuração (uma vez):
+JEITO FÁCIL (padrão): "Conectar com código". O cliente clica em Conectar, o painel mostra um código,
+ele abre google.com/device, entra na conta do canal, digita o código e clica em Permitir. Pronto.
+Funciona sem domínio e sem HTTPS. Precisa de UM app do Google do tipo
+"TVs e dispositivos de entrada limitada", criado uma vez por quem vende/instala o sistema
+(YOUTUBE_CLIENT_ID e YOUTUBE_CLIENT_SECRET no .env). Veja o README: "YouTube para vender".
+
+Jeito antigo (ainda funciona, app próprio do tipo "Aplicativo da Web"):
  1. console.cloud.google.com -> criar projeto -> ativar "YouTube Data API v3"
  2. Tela de consentimento OAuth: tipo Externo, e PUBLICAR o app (em "Teste" o login expira em 7 dias)
  3. Credenciais -> ID do cliente OAuth -> "Aplicativo da Web", URI de redirecionamento:
@@ -31,6 +37,9 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
 API = "https://www.googleapis.com/youtube/v3"
 ESCOPOS = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+DEVICE_URL = "https://oauth2.googleapis.com/device/code"
+# No login por código o Google só libera o escopo geral do YouTube (inclui enviar vídeos)
+ESCOPO_CODIGO = "https://www.googleapis.com/auth/youtube"
 
 
 class ErroYouTube(RuntimeError):
@@ -53,13 +62,65 @@ def trocar_codigo(codigo: str, redirect_uri: str, http: httpx.Client | None = No
     dados = r.json()
     if r.status_code >= 400 or "refresh_token" not in dados:
         raise ErroYouTube(f"Google recusou o login: {dados.get('error_description') or dados.get('error') or r.text}")
+    return _salvar_login(dados, http)
+
+
+def _salvar_login(dados: dict, http: httpx.Client) -> dict:
     canal = ""
     c = http.get(f"{API}/channels", params={"part": "snippet", "mine": "true"},
                  headers={"Authorization": f"Bearer {dados['access_token']}"})
     if c.status_code == 200 and c.json().get("items"):
         canal = c.json()["items"][0]["snippet"]["title"]
+    elif c.status_code == 200:
+        raise ErroYouTube("Essa conta Google não tem canal no YouTube. Entre com a conta que é dona do canal "
+                          "(ou crie o canal em youtube.com) e conecte de novo.")
     salvar_ajustes({"youtube_refresh_token": dados["refresh_token"], "youtube_canal": canal})
     return {"canal": canal}
+
+
+def _erro_google(dados: dict) -> str:
+    erro = dados.get("error", "")
+    if erro in ("invalid_client", "unauthorized_client"):
+        return ("o app do Google não aceita login por código. O ID do cliente precisa ser do tipo "
+                "“TVs e dispositivos de entrada limitada” (veja o guia).")
+    if erro == "invalid_scope":
+        return "o app do Google não tem a API do YouTube liberada (ative a YouTube Data API v3)."
+    return dados.get("error_description") or erro or "erro desconhecido"
+
+
+def iniciar_codigo(http: httpx.Client | None = None) -> dict:
+    """Passo 1 do login por código: pede ao Google um código curto para o cliente digitar."""
+    http = http or httpx.Client(timeout=30)
+    s = settings()
+    if not s.youtube_client_id:
+        raise ErroYouTube("falta o app do Google (YOUTUBE_CLIENT_ID). Quem instalou o sistema configura isso uma vez.")
+    r = http.post(DEVICE_URL, data={"client_id": s.youtube_client_id, "scope": ESCOPO_CODIGO})
+    dados = r.json()
+    if r.status_code >= 400:
+        raise ErroYouTube(_erro_google(dados))
+    return {"device_code": dados["device_code"], "codigo": dados["user_code"],
+            "endereco": dados.get("verification_url") or dados.get("verification_uri") or "https://www.google.com/device",
+            "intervalo": int(dados.get("interval", 5)), "expira": time.time() + int(dados.get("expires_in", 1800))}
+
+
+def verificar_codigo(device_code: str, http: httpx.Client | None = None) -> dict | None:
+    """Passo 2: pergunta ao Google se o cliente já clicou em Permitir. None = ainda esperando."""
+    http = http or httpx.Client(timeout=30)
+    s = settings()
+    r = http.post(TOKEN_URL, data={"client_id": s.youtube_client_id, "client_secret": s.youtube_client_secret,
+                                   "device_code": device_code,
+                                   "grant_type": "urn:ietf:params:oauth:grant-type:device_code"})
+    dados = r.json()
+    erro = dados.get("error")
+    if erro in ("authorization_pending", "slow_down"):
+        return None
+    if erro == "access_denied":
+        raise ErroYouTube("você clicou em Cancelar/Negar no Google. Clique em Conectar de novo e escolha Permitir.")
+    if erro == "expired_token":
+        raise ErroYouTube("o código expirou. Clique em Conectar de novo.")
+    if r.status_code >= 400 or "refresh_token" not in dados:
+        raise ErroYouTube(_erro_google(dados))
+    return _salvar_login(dados, http)
 
 
 def titulo_short(titulo: str) -> str:

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>▶️ Conectar YouTube</h1>
+<div class="card" style="max-width:620px">
+  <ol style="font-size:18px;line-height:2">
+    <li>Clique em <a class="btn azul" href="{{ login.endereco }}" target="_blank" rel="noopener">Abrir página do Google</a></li>
+    <li>Entre com a <b>conta Google dona do canal</b></li>
+    <li>Digite este código:
+      <div style="font-size:40px;font-weight:800;letter-spacing:4px;margin:8px 0;font-family:monospace" id="codigo">{{ login.codigo }}</div>
+      <button class="btn cinza" type="button" onclick="navigator.clipboard.writeText('{{ login.codigo }}');this.textContent='Copiado ✓'">Copiar código</button></li>
+    <li>Clique em <b>Permitir</b></li>
+  </ol>
+  <p id="status" class="faixa info">⏳ Esperando você permitir no Google… esta página atualiza sozinha.</p>
+  <p class="mini">Se aparecer “O Google não verificou este app”, clique em <b>Avançado → Acessar</b>.</p>
+  <a href="/canais">Cancelar</a>
+</div>
+<script>
+const passo = {{ login.intervalo * 1000 }};
+async function checar() {
+  try {
+    const r = await fetch('/canais/youtube/status'); const d = await r.json();
+    if (d.estado === 'esperando') return setTimeout(checar, passo);
+    location.href = '/canais?msg=' + encodeURIComponent(d.msg);
+  } catch (e) { setTimeout(checar, passo); }
+}
+setTimeout(checar, passo);
+</script>
+{% endblock %}

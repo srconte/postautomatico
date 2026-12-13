@@ -657,15 +657,56 @@ async def canais_youtube(request: Request, _=Depends(autenticar)):
         config.apagar_ajustes("youtube_refresh_token", "youtube_canal")
         _salvar_slot("youtube", False, str(f.get("horario", "")))
         return voltar("/canais", "YouTube desconectado.")
-    config.salvar_ajustes({"youtube_client_id": str(f.get("youtube_client_id", "")).strip(),
-                           "youtube_client_secret": str(f.get("youtube_client_secret", "")).strip(),
-                           "youtube_privacidade": str(f.get("privacidade", "public"))})
+    novos = {"youtube_privacidade": str(f.get("privacidade", "public"))}
+    for campo in ("youtube_client_id", "youtube_client_secret"):  # só troca se colou algo (avançado)
+        if str(f.get(campo, "")).strip():
+            novos[campo] = str(f.get(campo)).strip()
+    config.salvar_ajustes(novos)
     _salvar_slot("youtube", "ativo" in f, str(f.get("horario", "")))
-    if acao == "conectar":
+    if acao in ("conectar", "conectar_web"):
         if not (settings().youtube_client_id and settings().youtube_client_secret):
-            return voltar("/canais", "❌ Preencha o ID do cliente e a chave secreta antes de conectar.")
-        return RedirectResponse(youtube.url_autorizacao(redirect_youtube(), _novo_estado("youtube")), status_code=303)
+            return voltar("/canais", "❌ Falta o app do Google (ID do cliente e chave secreta). Veja “Configuração do app do Google”.")
+        if acao == "conectar_web":  # jeito antigo: app do tipo "Aplicativo da Web"
+            return RedirectResponse(youtube.url_autorizacao(redirect_youtube(), _novo_estado("youtube")), status_code=303)
+        try:
+            _login_youtube.clear()
+            _login_youtube.update(youtube.iniciar_codigo())
+        except Exception as e:  # noqa: BLE001
+            return voltar("/canais", f"❌ Não consegui começar a conexão: {e}")
+        return RedirectResponse("/canais/youtube/conectar", status_code=303)
     return voltar("/canais", f"✅ YouTube salvo às {datetime.now(settings().fuso).strftime('%H:%M')}")
+
+
+_login_youtube: dict = {}  # login por código em andamento
+
+
+@app.get("/canais/youtube/conectar", response_class=HTMLResponse)
+def youtube_conectar(request: Request, _=Depends(autenticar)):
+    import time
+    if not _login_youtube or time.time() > _login_youtube["expira"]:
+        return voltar("/canais", "O código expirou. Clique em Conectar YouTube de novo.")
+    return render(request, "youtube_codigo.html", "canais", "Conectar YouTube", login=_login_youtube)
+
+
+@app.get("/canais/youtube/status")
+def youtube_status(_=Depends(autenticar)):
+    """O navegador pergunta a cada poucos segundos se a conexão terminou."""
+    import time
+    from .platforms import youtube
+    if not _login_youtube:
+        return {"estado": "erro", "msg": "Nenhuma conexão em andamento. Clique em Conectar YouTube."}
+    if time.time() > _login_youtube["expira"]:
+        _login_youtube.clear()
+        return {"estado": "erro", "msg": "O código expirou. Clique em Conectar YouTube de novo."}
+    try:
+        r = youtube.verificar_codigo(_login_youtube["device_code"])
+    except Exception as e:  # noqa: BLE001
+        _login_youtube.clear()
+        return {"estado": "erro", "msg": f"Não consegui conectar: {e}"}
+    if r is None:
+        return {"estado": "esperando"}
+    _login_youtube.clear()
+    return {"estado": "ok", "msg": f"✅ YouTube conectado: {r['canal']}"}
 
 
 def _concluir(plat: str, code: str, state: str) -> RedirectResponse:
