@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import TypeVar
 
 import anthropic
@@ -10,7 +11,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from . import uso
-from .config import settings
+from .config import salvar_ajustes, settings
 
 log = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
@@ -79,6 +80,36 @@ def _partes_gemini(pedido: str | list) -> list[dict]:
     return partes
 
 
+GEMINI_PADRAO = "gemini-3.5-flash-lite"
+
+
+def _msg_gemini(r: httpx.Response) -> str:
+    try:
+        return r.json().get("error", {}).get("message", r.text[:300])
+    except ValueError:
+        return r.text[:300]
+
+
+def _gemini_substituto(r: httpx.Response, atual: str, http: httpx.Client) -> str:
+    """Se o modelo foi aposentado/não existe, descobre qual usar: o que o Google indica, ou um da lista da chave."""
+    msg = _msg_gemini(r)
+    if r.status_code not in (400, 404) or not re.search(r"no longer available|not found|is not supported|deprecated",
+                                                         msg, re.I):
+        return ""
+    indicado = [m for m in re.findall(r"models/([\w.\-]+[\w])", msg) if m != atual]
+    if indicado:
+        return indicado[-1]
+    try:  # pergunta ao Google quais modelos a chave pode usar
+        lista = http.get("https://generativelanguage.googleapis.com/v1beta/models",
+                         headers={"x-goog-api-key": settings().gemini_api_key}, params={"pageSize": 200}).json()
+    except Exception:  # noqa: BLE001
+        return ""
+    nomes = [m["name"].removeprefix("models/") for m in lista.get("models", [])
+             if "generateContent" in m.get("supportedGenerationMethods", [])]
+    flash = [n for n in nomes if "flash" in n and n != atual and not re.search(r"image|tts|audio|live|exp", n)]
+    return sorted(flash, key=lambda n: ("preview" in n, n), reverse=False)[0] if flash else ""
+
+
 def gemini(sistema: str, pedido: str | list, json_mode: bool = False, buscar: bool = False,
            http: httpx.Client | None = None, tarefa: str = "") -> str:
     s = settings()
@@ -89,14 +120,16 @@ def gemini(sistema: str, pedido: str | list, json_mode: bool = False, buscar: bo
     if buscar:
         corpo["tools"] = [{"google_search": {}}]
     http = http or httpx.Client(timeout=180)
-    r = http.post(GEMINI_URL.format(modelo=s.gemini_modelo or "gemini-2.5-flash"), json=corpo,
-                  headers={"x-goog-api-key": s.gemini_api_key})
+    modelo = s.gemini_modelo or GEMINI_PADRAO
+    r = http.post(GEMINI_URL.format(modelo=modelo), json=corpo, headers={"x-goog-api-key": s.gemini_api_key})
+    if r.status_code >= 400 and (novo := _gemini_substituto(r, modelo, http)):
+        # o Google aposentou o modelo: troca sozinho pelo indicado e guarda
+        log.warning("Gemini: modelo %s aposentado; usando %s", modelo, novo)
+        salvar_ajustes({"gemini_modelo": novo})
+        modelo = novo
+        r = http.post(GEMINI_URL.format(modelo=modelo), json=corpo, headers={"x-goog-api-key": s.gemini_api_key})
     if r.status_code >= 400:
-        try:
-            msg = r.json().get("error", {}).get("message", r.text[:300])
-        except ValueError:
-            msg = r.text[:300]
-        raise ErroLLM(f"Gemini: {msg}")
+        raise ErroLLM(f"Gemini: {_msg_gemini(r)}")
     dados = r.json()
     cand = (dados.get("candidates") or [{}])[0]
     texto = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", []))
@@ -109,7 +142,7 @@ def gemini(sistema: str, pedido: str | list, json_mode: bool = False, buscar: bo
             texto += "\n\nFONTES:\n" + "\n".join(f"- {f.get('title', '')}: {f['uri']}" for f in fontes)
     u = dados.get("usageMetadata", {})
     log.info("IA gemini: entrada %s saída %s", u.get("promptTokenCount"), u.get("candidatesTokenCount"))
-    uso.registrar("gemini", s.gemini_modelo or "gemini-2.5-flash", tarefa or ("pesquisa" if buscar else "texto"),
+    uso.registrar("gemini", modelo, tarefa or ("pesquisa" if buscar else "texto"),
                   entrada=u.get("promptTokenCount") or 0, saida=u.get("candidatesTokenCount") or 0,
                   buscas=1 if buscar else 0)  # plano grátis: custo zero
     return texto

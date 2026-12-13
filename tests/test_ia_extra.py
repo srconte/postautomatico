@@ -178,3 +178,21 @@ def test_chave_sem_modelo_de_imagem_explica(monkeypatch):
     monkeypatch.setattr(ilustrador.httpx, "Client", lambda *a, **k: cliente)
     ok, msg = ilustrador.testar()
     assert not ok and "nenhum modelo de imagem liberado" in msg and "Model usage" in msg
+
+
+def test_gemini_modelo_aposentado_troca_sozinho(monkeypatch):
+    config.salvar_ajustes({"gemini_api_key": "g", "gemini_modelo": "gemini-2.5-flash"})
+    urls = []
+
+    def r(req):
+        urls.append(str(req.url))
+        if "gemini-2.5-flash:" in str(req.url):
+            return httpx.Response(404, json={"error": {"message": "This model models/gemini-2.5-flash is no longer "
+                                  "available to new users. Please update your code to use models/gemini-3.5-flash-lite "
+                                  "for the latest features."}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "ok"}]}}]})
+    cliente = httpx.Client(transport=httpx.MockTransport(r))
+    monkeypatch.setattr(llm.httpx, "Client", lambda *a, **k: cliente)
+    assert llm.gemini("s", "p") == "ok"
+    assert "gemini-3.5-flash-lite:generateContent" in urls[-1]
+    assert settings().gemini_modelo == "gemini-3.5-flash-lite"

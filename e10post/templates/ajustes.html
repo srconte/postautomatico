@@ -34,7 +34,7 @@
       <option value="claude" {{ 'selected' if s.ia_pesquisa=='claude' }}>Claude</option>
       <option value="gemini" {{ 'selected' if s.ia_pesquisa=='gemini' }}>Gemini + busca do Google (grátis)</option></select></div>
   </div>
-  <label>Modelo do Gemini</label><input type="text" name="gemini_modelo" value="{{ s.gemini_modelo }}" placeholder="gemini-2.5-flash">
+  <label>Modelo do Gemini</label><input type="text" name="gemini_modelo" value="{{ s.gemini_modelo }}" placeholder="gemini-3.5-flash-lite">
   <p class="mini">Se o Gemini falhar ou passar do limite grátis, o Claude assume sozinho (se tiver chave). No plano grátis o Google pode usar os textos para melhorar a IA dele.
     Divisão: <b>Gemini</b> escreve os posts e pesquisa tendências · <b>Claude</b> faz os vídeos (roteiro, fala e trilha) · <b>OpenAI</b> cria as imagens.</p>
   <h3 style="margin-top:22px">🎨 Imagens criadas por IA (OpenAI)</h3>

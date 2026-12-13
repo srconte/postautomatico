@@ -43,7 +43,7 @@ CAMPOS_AJUSTES = {
     "modo_ia": ("MODO_IA", "economico"),
     "openai_api_key": ("OPENAI_API_KEY", ""),
     "gemini_api_key": ("GEMINI_API_KEY", ""),
-    "gemini_modelo": ("GEMINI_MODELO", "gemini-2.5-flash"),
+    "gemini_modelo": ("GEMINI_MODELO", "gemini-3.5-flash-lite"),
     "ia_texto": ("IA_TEXTO", "gemini"),
     "ia_pesquisa": ("IA_PESQUISA", "gemini"),
     "fonte_imagens": ("FONTE_IMAGENS", "ia"),
@@ -112,7 +112,7 @@ class Settings:
     modo_ia: str = "economico"
     openai_api_key: str = ""
     gemini_api_key: str = ""
-    gemini_modelo: str = "gemini-2.5-flash"
+    gemini_modelo: str = "gemini-3.5-flash-lite"
     ia_texto: str = "gemini"
     ia_pesquisa: str = "gemini"
     fonte_imagens: str = "ia"
