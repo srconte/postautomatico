@@ -212,7 +212,11 @@ def _renderizar_ou_marcar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
 def refazer_midia(post: db.Post) -> db.Post:
     """Tenta de novo criar a arte/vídeo de um post que ficou sem mídia (mesmo texto)."""
     post.erro = ""
-    post = _renderizar_ou_marcar(post, conteudo_do_post(post))
+    if not post.conteudo.get("slides"):
+        # o texto/roteiro nunca chegou a ser guardado (falhou antes): a IA escreve de novo, mesmo assunto
+        post = refazer_com_ia(post)
+    else:
+        post = _renderizar_ou_marcar(post, conteudo_do_post(post))
     if post.status == db.ERRO or post.status == db.RASCUNHO:
         post.status = db.AGUARDANDO if settings().aprovacao_manual else db.APROVADO
         post = db.salvar(post)
@@ -232,7 +236,7 @@ def refazer_com_ia(post: db.Post, instrucao: str = "") -> db.Post:
         post.conteudo["ia_texto"] = uso.ultimo_texto
     conteudo, parecer = revisor.revisar(post.formato, conteudo)
     _status_pos_revisao(post, parecer)
-    return renderizar(post, conteudo)
+    return _renderizar_ou_marcar(post, conteudo)
 
 
 def refazer_fila(com_ia: bool = False) -> int:

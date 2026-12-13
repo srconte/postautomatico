@@ -152,3 +152,13 @@ def test_agenda_por_dia_e_recomendada():
     c.post("/agenda", auth=("admin", "teste"), data={"dados": dados})
     assert config.agenda()["instagram"]["feed"][0]["dias"] == ["seg", "qua"]
     assert "Usar a agenda recomendada" in c.get("/agenda", auth=("admin", "teste")).text
+
+
+def test_refazer_post_que_nunca_teve_roteiro():
+    from e10post import db, orquestrador
+    p = db.salvar(db.Post(plataforma="instagram", formato="reel", pilar="dica_vendas_video",
+                          agendado_para="2030-07-03T18:30:00-03:00", titulo="Reel – recontato",
+                          conteudo={"tema": "recontato"}, status=db.ERRO, erro="Nenhuma cena para o vídeo"))
+    novo = orquestrador.refazer_midia(p)
+    assert novo.conteudo.get("slides") and any(m.endswith(".mp4") for m in novo.midias)
+    assert novo.status != db.ERRO and not novo.erro
