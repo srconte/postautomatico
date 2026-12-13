@@ -86,12 +86,71 @@ def escolher_musica(clima: str = "") -> Path | None:
     return random.choice(combina(enviadas) or combina(geradas) or enviadas or geradas)
 
 
+class ErroVideo(RuntimeError):
+    pass
+
+
+def _ffmpeg(cmd: list[str]) -> None:
+    """Roda o ffmpeg e, se falhar, mostra o MOTIVO (as últimas linhas do erro), não o comando."""
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode:
+        motivo = " | ".join((r.stderr or "").strip().splitlines()[-4:]) or f"código {r.returncode}"
+        if r.returncode in (-9, 137):
+            motivo = "o servidor ficou sem memória montando o vídeo (" + motivo + ")"
+        raise ErroVideo(f"ffmpeg falhou: {motivo}"[:600])
+
+
+def _preparar_cena(c: Cena, d: float, destino: Path) -> bool:
+    """Converte o vídeo do banco (que pode vir em 4K, deitado, longo...) num clipe leve 1080x1920 já com o texto.
+
+    Um de cada vez: usa pouca memória, e se um vídeo vier com defeito só essa cena troca pela arte.
+    """
+    try:
+        _ffmpeg(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-t", f"{d}", "-i", str(c.video),
+                 "-loop", "1", "-t", f"{d}", "-i", str(c.texto), "-filter_complex",
+                 f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps={FPS},setsar=1[b];"
+                 "[1:v]format=rgba[t];[b][t]overlay=0:0:shortest=1,format=yuv420p[v]",
+                 "-map", "[v]", "-an", "-t", f"{d}", "-threads", "2", "-c:v", "libx264", "-preset", "veryfast",
+                 "-crf", "18", str(destino)])
+        return destino.exists() and destino.stat().st_size > 1000
+    except ErroVideo as e:
+        import logging
+        logging.getLogger(__name__).warning("Vídeo do banco com problema (%s); a cena usa a arte: %s", c.video, e)
+        return False
+
+
 def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -> Path:
     if not cenas:
         raise ValueError("Nenhuma cena para o vídeo")
     if musica is None:
         musica = escolher_musica()
+    duracoes, _, _ = tempos(cenas)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporarios = []
+    for i, c in enumerate(cenas):
+        if c.video and c.texto:
+            clipe = destino.parent / f"_cena_{i + 1:02d}.mp4"
+            temporarios.append(clipe)
+            if _preparar_cena(c, duracoes[i], clipe):
+                c.video, c.texto = clipe, None
+            else:
+                c.video, c.texto = None, None  # usa a arte estática com zoom
+    try:
+        try:
+            return _montar(cenas, destino, musica)
+        except ErroVideo:
+            if not any(c.video for c in cenas):
+                raise
+            # última tentativa: tudo com as artes estáticas (o Reel sai de qualquer jeito)
+            for c in cenas:
+                c.video, c.texto = None, None
+            return _montar(cenas, destino, musica)
+    finally:
+        for f in temporarios:
+            f.unlink(missing_ok=True)
 
+
+def _montar(cenas: list[Cena], destino: Path, musica: Path | None) -> Path:
     duracoes, inicios, inicio_voz = tempos(cenas)
     entradas: list[str] = []
     filtros: list[str] = []
@@ -182,5 +241,5 @@ def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -
         "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-movflags", "+faststart",
         str(destino),
     ]
-    subprocess.run(cmd, check=True)
+    _ffmpeg(cmd)
     return destino

@@ -1,4 +1,5 @@
 """YouTube Shorts e TikTok: login, envio e reaproveitamento do Reel (APIs simuladas)."""
+import subprocess
 import dataclasses
 from datetime import date
 from urllib.parse import parse_qs, urlparse
@@ -241,3 +242,26 @@ def test_refazer_fila_atualiza_copias_e_cores_do_logo(monkeypatch):
     assert refazer_fila() >= len(posts)
     copia2 = db.buscar(copia.id)
     assert (settings().dir_midia / copia2.midias[0]).stat().st_mtime_ns != antes
+
+
+def test_video_do_banco_com_defeito_nao_derruba_o_reel(tmp_path):
+    """Vídeo baixado corrompido: a cena usa a arte e o Reel sai mesmo assim."""
+    from PIL import Image
+    from e10post.agents import editor_video
+    arte, texto = tmp_path / "a.jpg", tmp_path / "t.png"
+    Image.new("RGB", (1080, 1920), (0, 40, 90)).save(arte)
+    Image.new("RGBA", (1080, 1920), (0, 0, 0, 0)).save(texto)
+    ruim = tmp_path / "ruim.mp4"
+    ruim.write_bytes(b"<html>nao e video</html>")
+    bom = tmp_path / "bom.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=1920x1080:r=25", "-t", "2", str(bom)],
+                   check=True)
+    cenas = [editor_video.Cena(imagem=arte, video=ruim, texto=texto),
+             editor_video.Cena(imagem=arte, video=bom, texto=texto)]
+    saida = editor_video.montar_cenas(cenas, tmp_path / "reel.mp4", None)
+    assert saida.exists() and saida.stat().st_size > 10_000
+    assert not list(tmp_path.glob("_cena_*.mp4"))  # temporários apagados
+    try:
+        editor_video._ffmpeg(["ffmpeg", "-v", "error", "-i", str(ruim), "-f", "null", "-"])
+    except editor_video.ErroVideo as e:
+        assert "ruim.mp4" in str(e) or "Invalid" in str(e)  # mostra o motivo, não o comando
