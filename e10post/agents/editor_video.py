@@ -72,13 +72,18 @@ SINONIMOS_CLIMA = {
 def escolher_musica(clima: str = "") -> Path | None:
     """Trilha que combina com o clima pedido pelo roteiro (pelo nome do arquivo); senão, sorteia."""
     import unicodedata
-    musicas = [m for pasta in pastas_musicas() for m in pasta.glob("*.mp3")]
-    if not musicas:
+    pastas = pastas_musicas()
+    enviadas = [m for pasta in pastas[:-1] for m in pasta.glob("*.mp3")]
+    geradas = list(pastas[-1].glob("*.mp3"))
+    if not (enviadas or geradas):
         return None
     clima = unicodedata.normalize("NFKD", (clima or "").lower()).encode("ascii", "ignore").decode()
     termos = SINONIMOS_CLIMA.get(clima, [clima] if clima else [])
-    combinam = [m for m in musicas if any(t in m.stem.lower() for t in termos)]
-    return random.choice(combinam or musicas)
+
+    def combina(lista):
+        return [m for m in lista if any(t in m.stem.lower() for t in termos)]
+    # prioridade: a sua música do clima certo > trilha original do clima certo > qualquer uma sua > qualquer original
+    return random.choice(combina(enviadas) or combina(geradas) or enviadas or geradas)
 
 
 def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -> Path:

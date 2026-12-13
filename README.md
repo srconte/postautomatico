@@ -191,6 +191,11 @@ contador de estatística, listas com ✓, método em etapas (SPIN), conversa cli
 Assuntos em rodízio: SPIN Selling, quebra de objeção, estatísticas, storytelling, rapport, pitch, dicas. O roteiro é escrito pelo Claude Sonnet (fica ~US$ 0,05 por vídeo).
 Configure em **🗓️ Agenda → Vídeos animados**. A mesma tela mostra **quantos posts saem por dia, semana e mês**.
 
+
+## 🎼 Trilhas originais (sem direito autoral)
+
+O **Compositor** cria músicas instrumentais exclusivas (corporativa, motivacional, animada, calma, tensa, divertida; 2 de cada, ~80 s), sintetizadas nota por nota no próprio servidor. São da marca: sem direito autoral de terceiros e sem risco de Content ID no YouTube/Instagram. Elas são criadas sozinhas na primeira vez que o sistema sobe (uns 2 minutos) e podem ser ouvidas/refeitas em **Configurações → Músicas**. Músicas enviadas por você têm prioridade no mesmo clima.
+
 ## Voz e música dos vídeos
 Cada Reel tem **locução** (o Redator escreve a fala de cada cena) e **música de fundo**.
 - Voz padrão: neural da Microsoft, grátis (Antônio, Francisca, Thalita, Macério). Opcional: ElevenLabs.

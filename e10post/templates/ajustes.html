@@ -124,7 +124,16 @@
     </details>
   </div>
   <div class="card" style="margin-top:16px"><h3>🎵 Músicas de fundo dos Reels</h3>
-    <p class="mini">Use só músicas livres de direitos. Boas fontes grátis: <b>Biblioteca de Áudio do YouTube</b>
+    <div class="faixa ok" style="margin-bottom:10px"><b>🎼 Trilhas originais da marca</b>: o Compositor cria músicas instrumentais
+      exclusivas (corporativa, motivacional, animada, calma, tensa, divertida). São 100% suas: <b>sem direito autoral de terceiros
+      e sem risco de bloqueio</b> no YouTube/Instagram. Os vídeos usam sozinhos, pelo clima do roteiro.
+      {% if trilhas %}<details style="margin-top:6px"><summary>{{ trilhas|length }} trilhas prontas · ouvir</summary>
+        {% for tr in trilhas %}<div class="linha" style="margin:4px 0"><span class="mini" style="width:220px">{{ tr }}</span>
+        <audio controls preload="none" src="/trilha/{{ tr }}" style="height:32px"></audio></div>{% endfor %}</details>
+      {% else %}<p class="mini">Ainda não criadas.</p>{% endif %}
+      <form method="post" action="/ajustes/trilhas" style="margin-top:8px"><button class="btn cinza">{{ '🎼 Criar trilhas' if not trilhas else '🔄 Criar de novo' }}</button>
+        {% if trilhas %}<input type="hidden" name="refazer" value="1">{% endif %}</form></div>
+    <p class="mini">Quer usar músicas suas também? Elas têm prioridade sobre as originais. Use só músicas livres de direitos. Boas fontes grátis: <b>Biblioteca de Áudio do YouTube</b>
       (studio.youtube.com → Biblioteca de áudio, filtre “Atribuição não necessária”) e <b>pixabay.com/music</b>.
       Prefira faixas instrumentais. Envie de 5 a 10 e <b>coloque o clima no nome do arquivo</b>
       (ex.: <code>motivacional-1.mp3</code>, <code>animada-2.mp3</code>, <code>corporativa.mp3</code>, <code>calma.mp3</code>, <code>tensa.mp3</code>, <code>divertida.mp3</code>):
@@ -134,7 +143,7 @@
     </form>
     <table style="margin-top:10px">{% for mu in musicas %}<tr><td>{{ mu }}</td><td style="text-align:right">
       <form method="post" action="/ajustes/musica/apagar"><button class="btn verm" name="nome" value="{{ mu }}">apagar</button></form></td></tr>
-    {% else %}<tr><td class="mini">Nenhuma música (os reels saem sem som).</td></tr>{% endfor %}</table>
+    {% else %}<tr><td class="mini">Nenhuma música enviada por você (os vídeos usam as trilhas originais).</td></tr>{% endfor %}</table>
   </div>
 </div>
 </div>

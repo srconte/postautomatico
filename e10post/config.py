@@ -313,4 +313,5 @@ def caminho(rel: str) -> Path:
 
 
 def pastas_musicas() -> list[Path]:
-    return [DIR_ASSETS_USUARIO / "musicas", RAIZ / "assets" / "musicas"]
+    """Primeiro as músicas enviadas por você; por último as trilhas originais criadas pelo Compositor."""
+    return [DIR_ASSETS_USUARIO / "musicas", RAIZ / "assets" / "musicas", settings().dir_dados / "musicas_geradas"]

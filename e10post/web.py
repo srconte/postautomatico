@@ -49,6 +49,10 @@ def autenticar(cred: HTTPBasicCredentials = Depends(seguranca)) -> str:
 @asynccontextmanager
 async def ciclo(app: FastAPI):
     sched = None if os.getenv("SEM_AGENDADOR") else agendador.iniciar()
+    if not os.getenv("SEM_AGENDADOR"):
+        from .agents import compositor  # trilhas originais: criadas uma vez, na primeira vez que o sistema sobe
+        if len(list(compositor.pasta().glob("*.mp3"))) < len(compositor.CLIMAS) * 2:
+            em_segundo_plano("Compositor criando as trilhas originais", compositor.criar_biblioteca, 2)
     yield
     if sched:
         sched.shutdown(wait=False)
@@ -170,7 +174,7 @@ def inicio(request: Request, _=Depends(autenticar)):
         "publicado_hoje": sum(p.status == db.PUBLICADO and p.publicado_em.startswith(hoje) for p in todos),
     }
     proximos = sorted((p for p in todos if p.status in (db.AGUARDANDO, db.APROVADO)), key=lambda p: p.agendado_para)[:8]
-    return render(request, "inicio.html", "inicio", "Início", n=n, proximos=proximos, hoje=hoje, tem_musica=bool(_musicas()),
+    return render(request, "inicio.html", "inicio", "Início", n=n, proximos=proximos, hoje=hoje, tem_musica=bool(_musicas() or _trilhas()),
                   gasto_mes=uso.total_mes(), producao=ultima_producao(),
                   amanha=amanha().isoformat(), execucoes=agendador.proximas_execucoes())
 
@@ -498,12 +502,33 @@ def _vozes() -> dict:
 
 
 def _musicas() -> list[str]:
-    return sorted(p.name for pasta in config.pastas_musicas() for p in pasta.glob("*.mp3"))
+    """Só as músicas que VOCÊ enviou (as trilhas originais aparecem separadas)."""
+    return sorted(p.name for pasta in config.pastas_musicas()[:-1] for p in pasta.glob("*.mp3"))
+
+
+def _trilhas() -> list[str]:
+    return sorted(p.name for p in config.pastas_musicas()[-1].glob("*.mp3"))
+
+
+@app.post("/ajustes/trilhas")
+def criar_trilhas(refazer: str = Form(""), _=Depends(autenticar)):
+    from .agents import compositor
+    em_segundo_plano("Compositor criando as trilhas originais", compositor.criar_biblioteca, 2, bool(refazer))
+    return voltar("/ajustes", "🎵 O Compositor começou a criar as trilhas (uns 2 minutos). Atualize a página depois.")
+
+
+@app.get("/trilha/{nome}")
+def ouvir_trilha(nome: str, _=Depends(autenticar)):
+    from fastapi.responses import FileResponse
+    arq = config.pastas_musicas()[-1] / Path(nome).name
+    if not arq.exists():
+        _404()
+    return FileResponse(arq, media_type="audio/mpeg")
 
 
 @app.get("/ajustes", response_class=HTMLResponse)
 def pagina_ajustes(request: Request, teste: str = "", _=Depends(autenticar)):
-    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), vozes=_vozes(),
+    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), trilhas=_trilhas(), vozes=_vozes(),
                   salvo_em=config.ajustes_salvos().get("_salvo_em", ""), teste=teste)
 
 
@@ -589,7 +614,7 @@ def testar(request: Request, qual: str = Form(...), _=Depends(autenticar)):
             resultado = f"✅ Instagram conectado: @{conta.get('username')} · {conta.get('followers_count')} seguidores"
     except Exception as e:  # noqa: BLE001
         resultado = f"❌ Falhou: {e}"
-    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), vozes=_vozes(),
+    return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), trilhas=_trilhas(), vozes=_vozes(),
                   salvo_em=config.ajustes_salvos().get("_salvo_em", ""), teste=resultado)
 
 
@@ -604,7 +629,7 @@ def conectar_instagram(request: Request, token: str = Form(""), meta_app_id: str
     try:
         conta = descobrir_conta(token, ig_id=ig_conta_id) if ig_conta_id.strip() else descobrir_conta(token)
     except Exception as e:  # noqa: BLE001
-        return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), vozes=_vozes(),
+        return render(request, "ajustes.html", "ajustes", "Configurações", musicas=_musicas(), trilhas=_trilhas(), vozes=_vozes(),
                   salvo_em=config.ajustes_salvos().get("_salvo_em", ""),
                       teste=f"❌ Não consegui conectar: {e}")
     permanente = conta.pop("permanente", True)
