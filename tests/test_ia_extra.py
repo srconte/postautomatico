@@ -146,3 +146,35 @@ def test_erro_real_do_modelo_aparece(monkeypatch):
     monkeypatch.setattr(ilustrador.httpx, "Client", lambda *a, **k: cliente)
     ok, msg = ilustrador.testar()
     assert not ok and "verified" in msg and "gpt-image-1" in msg
+
+
+def test_descobre_modelo_liberado_na_chave(monkeypatch):
+    config.salvar_ajustes({"openai_api_key": "sk", "imagens_ia_modelo": "gpt-image-1"})
+    pedidos = []
+
+    def r(req):
+        if req.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "gpt-5"}, {"id": "gpt-image-9"}, {"id": "dall-e-3"}]})
+        corpo = json.loads(req.content)
+        pedidos.append(corpo)
+        if corpo["model"] == "gpt-image-9":
+            return httpx.Response(200, json={"data": [{"b64_json": _png()}]})
+        return httpx.Response(400, json={"error": {"message": f"The model '{corpo['model']}' does not exist."}})
+    cliente = httpx.Client(transport=httpx.MockTransport(r))
+    monkeypatch.setattr(ilustrador.httpx, "Client", lambda *a, **k: cliente)
+    ok, msg = ilustrador.testar()
+    assert ok and "gpt-image-9" in msg and settings().imagens_ia_modelo == "gpt-image-9"
+    assert ilustrador._corpo("dall-e-3", "x", "low")["size"] == "1024x1792"
+
+
+def test_chave_sem_modelo_de_imagem_explica(monkeypatch):
+    config.salvar_ajustes({"openai_api_key": "sk", "imagens_ia_modelo": "gpt-image-1"})
+
+    def r(req):
+        if req.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "gpt-5"}]})
+        return httpx.Response(400, json={"error": {"message": "The model 'x' does not exist."}})
+    cliente = httpx.Client(transport=httpx.MockTransport(r))
+    monkeypatch.setattr(ilustrador.httpx, "Client", lambda *a, **k: cliente)
+    ok, msg = ilustrador.testar()
+    assert not ok and "nenhum modelo de imagem liberado" in msg and "Model usage" in msg

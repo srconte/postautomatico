@@ -141,23 +141,63 @@ def _modelo_inexistente(r: httpx.Response) -> bool:
     return "does not exist" in str(erro.get("message", "")).lower() or erro.get("code") == "model_not_found"
 
 
+def _corpo(modelo: str, prompt: str, qualidade: str) -> dict:
+    if modelo.startswith("dall-e"):  # modelo antigo: outros tamanhos e qualidades
+        return {"model": modelo, "prompt": prompt[:3900], "n": 1, "response_format": "b64_json",
+                "size": "1024x1792" if modelo == "dall-e-3" else "1024x1024",
+                **({"quality": "hd" if qualidade == "high" else "standard"} if modelo == "dall-e-3" else {})}
+    return {"model": modelo, "prompt": prompt, "n": 1, "size": "1024x1536", "quality": qualidade}
+
+
+def modelos_de_imagem(http: httpx.Client) -> list[str] | None:
+    """Pergunta à OpenAI quais modelos de imagem essa chave pode usar (os mais novos primeiro)."""
+    try:
+        r = http.get("https://api.openai.com/v1/models",
+                     headers={"Authorization": f"Bearer {settings().openai_api_key}"})
+        if r.status_code >= 400:
+            return None
+        ids = [m.get("id", "") for m in r.json().get("data", [])]
+    except Exception:  # noqa: BLE001
+        return None
+    img = [i for i in ids if "image" in i or i.startswith("dall-e")]
+    return sorted(img, key=lambda i: (not i.startswith("gpt-image"), "mini" in i, i), reverse=False)
+
+
 def _pedir(http: httpx.Client, prompt: str, qualidade: str) -> tuple[httpx.Response, str]:
     s = settings()
     escolhido = s.imagens_ia_modelo or MODELOS_RESERVA[0]
     primeira: tuple[httpx.Response, str] | None = None
-    for modelo in dict.fromkeys((escolhido, *MODELOS_RESERVA)):
-        r = http.post(URL, headers={"Authorization": f"Bearer {s.openai_api_key}"}, json={
-            "model": modelo, "prompt": prompt, "n": 1, "size": "1024x1536", "quality": qualidade})
+    tentados: list[str] = []
+
+    def tentar(modelo: str):
+        nonlocal primeira
+        tentados.append(modelo)
+        r = http.post(URL, headers={"Authorization": f"Bearer {s.openai_api_key}"},
+                      json=_corpo(modelo, prompt, qualidade))
         if r.status_code < 400:
             if modelo != escolhido:
                 log.info("Ilustrador: modelo %s não funcionou; usando %s", escolhido, modelo)
                 salvar_ajustes({"imagens_ia_modelo": modelo})
             return r, modelo
         if not _modelo_inexistente(r):
-            # erro de verdade (ex.: organização não verificada): mostra este, não o "não existe" dos outros
-            return r, modelo
+            return r, modelo  # erro de verdade (conta, crédito...): mostra este
         primeira = primeira or (r, modelo)
-    return primeira  # type: ignore[return-value]
+        return None
+
+    for modelo in dict.fromkeys((escolhido, *MODELOS_RESERVA)):
+        if (res := tentar(modelo)):
+            return res
+    # Nenhum dos conhecidos existe nessa chave: pergunta à OpenAI quais ela libera
+    liberados = modelos_de_imagem(http)
+    for modelo in (liberados or []):
+        if modelo not in tentados and (res := tentar(modelo)):
+            return res
+    r, modelo = primeira  # type: ignore[misc]
+    lista = ", ".join(liberados) if liberados else "nenhum"
+    aviso = (f'{{"error": {{"message": "Essa chave da OpenAI não tem nenhum modelo de imagem liberado '
+             f'(tentei: {", ".join(tentados)}; modelos de imagem que a chave enxerga: {lista}). Veja o projeto da '
+             f'chave em platform.openai.com: Projects → Limits → Model usage, e libere os modelos gpt-image."}}}}')
+    return httpx.Response(r.status_code, content=aviso.encode(), headers={"content-type": "application/json"}), modelo
 
 
 def testar() -> tuple[bool, str]:
