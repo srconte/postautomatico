@@ -8,7 +8,8 @@
   {% elif imgs %}<a href="/post/{{ p.id }}"><img class="prev" src="/midia/{{ imgs[0] }}"></a>
     {% if imgs|length > 1 %}<div class="thumbs">{% for i in imgs[1:] %}<img src="/midia/{{ i }}">{% endfor %}</div>{% endif %}
   {% else %}<div class="sem-midia">⚠️ Este post ficou sem {{ 'vídeo' if p.formato == 'reel' or p.plataforma != 'instagram' else 'imagem' }}: a criação falhou.
-    <form method="post" action="/post/{{ p.id }}/rapido"><button class="btn azul" name="acao" value="refazer_midia">🔁 Tentar criar de novo</button></form></div>
+    {% if p.pilar != 'meu_video' %}<form method="post" action="/post/{{ p.id }}/rapido"><button class="btn azul" name="acao" value="refazer_midia">🔁 Tentar criar de novo</button></form>
+    {% else %}<br><a href="/meus-videos">Envie o vídeo de novo em 🎥 Meus vídeos</a>{% endif %}</div>
   {% endif %}
   {% if p.revisao %}<div class="aviso">{{ p.revisao }}</div>{% endif %}
   {% if p.erro %}<div class="erro">{{ p.erro }}</div>{% endif %}

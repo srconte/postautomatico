@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_card.html" import card %}
+{% block corpo %}
+<h1>🎥 Meus vídeos</h1>
+<p class="sub">Grave, envie o vídeo pronto e pronto: a IA assiste, escreve título, legenda e hashtags no tom da marca
+  e coloca na agenda. Vai sempre para o Instagram (Reel) e para o YouTube Shorts (com a conta conectada); TikTok, se estiver ligado.</p>
+<div class="card">
+<form method="post" action="/meus-videos" enctype="multipart/form-data" id="form-video">
+  <label>Vídeo (MP4 ou MOV, de preferência em pé 9:16)</label>
+  <input type="file" name="arquivo" accept="video/*" required>
+  <label>Sobre o que é o vídeo? <small class="mini">(opcional: ajuda a IA a acertar a legenda)</small></label>
+  <textarea name="descricao" rows="3" placeholder="Ex.: dica de como responder quando o cliente diz que está caro"></textarea>
+  <label>Quando postar</label>
+  <div style="margin:6px 0 12px">
+    <label style="display:block;font-weight:400"><input type="radio" name="modo" value="vaga" checked>
+      Na próxima vaga de Reel da agenda {% if vaga %}<b>({{ vaga }})</b>{% else %}<span class="mini">(sem vaga livre: vai para amanhã 18:30)</span>{% endif %}</label>
+    <label style="display:block;font-weight:400"><input type="radio" name="modo" value="escolher"> Escolher dia e hora:
+      <input type="datetime-local" name="quando" style="width:auto;display:inline-block"></label>
+    <label style="display:block;font-weight:400"><input type="radio" name="modo" value="agora"> Postar agora</label>
+  </div>
+  <button class="btn azul" id="botao-enviar">📤 Enviar vídeo</button>
+  <div id="envio" class="progresso" hidden style="margin-top:12px">
+    <div class="prog-topo"><b>Enviando o arquivo…</b><span id="envio-pct">0%</span></div>
+    <div class="prog-barra"><div id="envio-cheio"></div></div>
+  </div>
+  <p class="mini">Ele já fica <b>aprovado e agendado</b>. Até o horário você pode abrir em ✏️ Editar e mudar a legenda.
+    Se a vaga cair num horário em que o sistema já criaria um Reel, o seu vídeo ocupa o lugar e o sistema não cria outro.</p>
+</form>
+</div>
+<script>
+// barra de envio do arquivo (vídeos grandes demoram para subir)
+document.getElementById('form-video').addEventListener('submit', e=>{
+  e.preventDefault();
+  const f = e.target, x = new XMLHttpRequest();
+  document.getElementById('envio').hidden = false; document.getElementById('botao-enviar').disabled = true;
+  x.upload.onprogress = ev=>{ if(ev.lengthComputable){ const p=Math.round(ev.loaded/ev.total*100);
+    document.getElementById('envio-cheio').style.width=p+'%'; document.getElementById('envio-pct').textContent=p+'%'; } };
+  x.onload = ()=>{ location.href = x.responseURL || '/meus-videos'; };
+  x.onerror = ()=>{ alert('O envio falhou. Confira a internet e tente de novo.'); document.getElementById('botao-enviar').disabled=false; };
+  x.open('POST', f.action); x.send(new FormData(f));
+});
+</script>
+<h2 style="margin-top:24px">Seus vídeos enviados</h2>
+{% if posts %}<div class="grid">{% for p in posts %}{{ card(p) }}{% endfor %}</div>
+{% else %}<p class="mini">Nenhum vídeo enviado ainda.</p>{% endif %}
+{% endblock %}

@@ -433,6 +433,37 @@ def _hora_ok(h: str) -> bool:
     return bool(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", h or ""))
 
 
+@app.get("/meus-videos", response_class=HTMLResponse)
+def pagina_meus_videos(request: Request, _=Depends(autenticar)):
+    from . import meus_videos
+    vaga = meus_videos.proxima_vaga()
+    return render(request, "meus_videos.html", "meus_videos", "Meus vídeos", posts=meus_videos.meus_posts(),
+                  vaga=datetime.fromisoformat(vaga).strftime("%d/%m às %H:%M") if vaga else "")
+
+
+@app.post("/meus-videos")
+def enviar_meu_video(arquivo: UploadFile = File(...), descricao: str = Form(""), modo: str = Form("vaga"),
+                     quando: str = Form(""), _=Depends(autenticar)):
+    from . import meus_videos
+    try:
+        origem = meus_videos.salvar_envio(arquivo.filename or "", arquivo.file)
+    except ValueError as e:
+        return voltar("/meus-videos", f"❌ {e}")
+    if modo == "escolher":
+        try:
+            if datetime.fromisoformat(quando).replace(tzinfo=settings().fuso) < datetime.now(settings().fuso):
+                origem.unlink(missing_ok=True)
+                return voltar("/meus-videos", "❌ Esse dia e hora já passaram. Escolha um horário no futuro.")
+        except ValueError:
+            origem.unlink(missing_ok=True)
+            return voltar("/meus-videos", "❌ Escolha o dia e a hora.")
+    if modo not in ("vaga", "escolher", "agora"):
+        modo = "vaga"
+    em_segundo_plano(f"Preparando o seu vídeo ({arquivo.filename})", meus_videos.processar, origem, descricao,
+                     modo, quando)
+    return voltar("/meus-videos", "⏳ Recebido! A IA está assistindo e escrevendo a legenda. Acompanhe na barra lá em cima.")
+
+
 @app.post("/agenda/recomendada")
 def agenda_recomendada(_=Depends(autenticar)):
     """Aplica os dias/horários/quantidades recomendados (mantém os tipos que você criou e o resto da rotina)."""

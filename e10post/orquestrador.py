@@ -246,7 +246,7 @@ def refazer_fila(com_ia: bool = False) -> int:
     As cópias do Reel no YouTube/TikTok são atualizadas com o vídeo novo.
     """
     pendentes = [p for p in db.listar(limite=1000) if p.status in (db.AGUARDANDO, db.APROVADO, db.ERRO, db.RASCUNHO)
-                 and p.pilar != "repost_autorizado"]
+                 and p.pilar not in ("repost_autorizado", "meu_video")]
     feitos = 0
     proprios = [p for p in pendentes if "copia_do_post" not in p.conteudo]
     progresso.iniciar("Refazendo os posts da fila", max(1, len(proprios)))

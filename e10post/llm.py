@@ -77,6 +77,8 @@ def _partes_gemini(pedido: str | list) -> list[dict]:
             partes.append({"text": b["text"]})
         elif b.get("type") == "image" and b.get("source", {}).get("type") == "base64":
             partes.append({"inline_data": {"mime_type": b["source"]["media_type"], "data": b["source"]["data"]}})
+        elif b.get("type") == "audio":  # só o Gemini ouve áudio
+            partes.append({"inline_data": {"mime_type": b["media_type"], "data": b["data"]}})
     return partes
 
 
@@ -260,7 +262,8 @@ def _claude_parse(modelo, sistema, pedido, formato, esforco, esforco_padrao):
         **_extras(modelo),
         # a ficha da marca se repete em toda chamada: fica em cache (~10% do preço)
         system=[{"type": "text", "text": sistema, "cache_control": {"type": "ephemeral"}}],
-        messages=[{"role": "user", "content": pedido}],
+        messages=[{"role": "user", "content": pedido if isinstance(pedido, str)
+                   else [b for b in pedido if b.get("type") != "audio"]}],  # o Claude não ouve áudio
         output_format=formato,
         output_config={"effort": esforco_padrao if settings().modo_ia != "maximo" else (esforco or esforco_padrao)},
     )

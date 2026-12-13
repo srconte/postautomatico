@@ -192,6 +192,11 @@ Assuntos em rodízio: SPIN Selling, quebra de objeção, estatísticas, storytel
 Configure em **🗓️ Agenda → Vídeos animados**. A mesma tela mostra **quantos posts saem por dia, semana e mês**.
 
 
+## 🎥 Meus vídeos (você grava, a IA faz o resto)
+No menu 🎥 Meus vídeos, envie o vídeo pronto (MP4/MOV). O sistema converte para o formato das redes, tira a capa,
+a IA assiste (imagens + áudio, quando é o Gemini) e escreve título, legenda e hashtags. Ele entra na próxima vaga de
+Reel da agenda, no dia/hora que você escolher, ou é publicado na hora. Vai sempre para o Reel e o YouTube Shorts (com a conta conectada); TikTok se estiver ligado.
+
 ## 🎨 Artes completas pelo GPT
 Em Ajustes → "Como a IA faz a imagem" → **Arte completa**, o GPT cria o post inteiro (layout, foto/ilustração e o título),
 sempre no nicho de vendas de provedores, e o sistema só coloca o logo. A direção de arte muda todo dia e é diferente entre
