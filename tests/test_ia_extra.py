@@ -130,3 +130,19 @@ def test_modelo_de_imagem_inexistente_troca_sozinho(monkeypatch):
     ok, msg = ilustrador.testar()
     assert ok and "gpt-image-1" in msg and modelos == ["gpt-image-1-mini", "gpt-image-1"]
     assert settings().imagens_ia_modelo == "gpt-image-1"  # guardou o que funciona
+
+
+def test_erro_real_do_modelo_aparece(monkeypatch):
+    """Conta não verificada: mostra esse erro, e não o 'não existe' de outro modelo."""
+    config.salvar_ajustes({"openai_api_key": "sk", "imagens_ia_modelo": "gpt-image-1"})
+
+    def r(req):
+        m = json.loads(req.content)["model"]
+        if m == "gpt-image-1":
+            return httpx.Response(403, json={"error": {"message": "Your organization must be verified to use the model",
+                                                       "param": "model"}})
+        return httpx.Response(400, json={"error": {"message": f"The model '{m}' does not exist.", "param": "model"}})
+    cliente = httpx.Client(transport=httpx.MockTransport(r))
+    monkeypatch.setattr(ilustrador.httpx, "Client", lambda *a, **k: cliente)
+    ok, msg = ilustrador.testar()
+    assert not ok and "verified" in msg and "gpt-image-1" in msg

@@ -131,29 +131,33 @@ MODELOS_RESERVA = ("gpt-image-1", "gpt-image-1.5", "gpt-image-1-mini")
 
 
 def _modelo_inexistente(r: httpx.Response) -> bool:
+    """Só 'modelo não existe'. Outros erros (conta não verificada, sem crédito...) são mostrados como são."""
     if r.status_code not in (400, 404):
         return False
     try:
         erro = r.json().get("error", {})
     except ValueError:
         return False
-    msg = str(erro.get("message", "")).lower()
-    return erro.get("param") == "model" or "does not exist" in msg or erro.get("code") == "model_not_found"
+    return "does not exist" in str(erro.get("message", "")).lower() or erro.get("code") == "model_not_found"
 
 
 def _pedir(http: httpx.Client, prompt: str, qualidade: str) -> tuple[httpx.Response, str]:
     s = settings()
     escolhido = s.imagens_ia_modelo or MODELOS_RESERVA[0]
-    r = None
+    primeira: tuple[httpx.Response, str] | None = None
     for modelo in dict.fromkeys((escolhido, *MODELOS_RESERVA)):
         r = http.post(URL, headers={"Authorization": f"Bearer {s.openai_api_key}"}, json={
             "model": modelo, "prompt": prompt, "n": 1, "size": "1024x1536", "quality": qualidade})
-        if not _modelo_inexistente(r):
-            if modelo != escolhido and r.status_code < 400:
-                log.info("Ilustrador: modelo %s não existe; usando %s", escolhido, modelo)
+        if r.status_code < 400:
+            if modelo != escolhido:
+                log.info("Ilustrador: modelo %s não funcionou; usando %s", escolhido, modelo)
                 salvar_ajustes({"imagens_ia_modelo": modelo})
             return r, modelo
-    return r, escolhido
+        if not _modelo_inexistente(r):
+            # erro de verdade (ex.: organização não verificada): mostra este, não o "não existe" dos outros
+            return r, modelo
+        primeira = primeira or (r, modelo)
+    return primeira  # type: ignore[return-value]
 
 
 def testar() -> tuple[bool, str]:
@@ -166,9 +170,10 @@ def testar() -> tuple[bool, str]:
     if r.status_code >= 400:
         uso.registrar("openai", modelo, "teste", ok=False, erro=f"{r.status_code}: {r.text[:300]}")
         try:
-            return False, r.json().get("error", {}).get("message", r.text[:300])
+            msg = r.json().get("error", {}).get("message", r.text[:300])
         except ValueError:
-            return False, r.text[:300]
+            msg = r.text[:300]
+        return False, f"(modelo {modelo}) {msg}"
     dado = r.json()["data"][0]
     bruto = base64.b64decode(dado["b64_json"]) if dado.get("b64_json") else httpx.get(dado["url"]).content
     destino = s.dir_dados / "previa" / "imagem_ia_teste.jpg"
