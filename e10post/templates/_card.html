@@ -23,7 +23,7 @@
     {% if p.status != 'aprovado' %}<button class="btn verde" name="acao" value="aprovar">Aprovar</button>{% endif %}
     <button class="btn azul" name="acao" value="agora" onclick="return confirm('Publicar agora?')">Publicar agora</button>
     {% endif %}
-    {% if p.status not in ('publicado', 'rejeitado') %}<button class="btn verm" name="acao" value="rejeitar">Rejeitar</button>{% endif %}
+    {% if p.status not in ('publicado', 'rejeitado') %}<button class="btn verm" name="acao" value="rejeitar" onclick="return confirm('Rejeitar e apagar este post?')">Rejeitar</button>{% endif %}
   </form>
 </div>
 {% endmacro %}

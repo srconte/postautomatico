@@ -226,3 +226,8 @@ def marcar_tendencia_usada(tid: int) -> None:
 def listar_tendencias(limite: int = 50) -> list[dict]:
     with conexao() as con:
         return [dict(r) for r in con.execute("SELECT * FROM tendencias ORDER BY id DESC LIMIT ?", (limite,))]
+
+
+def apagar(pid: int) -> None:
+    with conexao() as con:
+        con.execute("DELETE FROM posts WHERE id=?", (pid,))

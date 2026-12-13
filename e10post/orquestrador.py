@@ -437,3 +437,24 @@ def _clonar_video(reel: db.Post, pauta: estrategista.Pauta, quando: str) -> db.P
 
 def amanha() -> date:
     return datetime.now(settings().fuso).date() + timedelta(days=1)
+
+
+def descartar(post: db.Post) -> int:
+    """Rejeitado some: apaga o post, os arquivos e as cópias do mesmo vídeo (YouTube/TikTok) não publicadas."""
+    alvos = [post] + [p for p in db.listar(limite=2000)
+                      if p.conteudo.get("copia_do_post") == post.id and p.status != db.PUBLICADO]
+    for p in alvos:
+        for m in p.midias:  # só os arquivos deste post; a pasta some se ficar vazia
+            arq = settings().dir_midia / m
+            arq.unlink(missing_ok=True)
+            try:
+                arq.parent.rmdir()
+            except OSError:
+                pass
+        db.apagar(p.id)
+    return len(alvos)
+
+
+def limpar_rejeitados() -> int:
+    """Apaga os posts que já estavam rejeitados (de antes de rejeitar = apagar)."""
+    return sum(descartar(p) for p in db.listar(limite=5000) if p.status == db.REJEITADO and db.buscar(p.id))

@@ -49,6 +49,11 @@ def autenticar(cred: HTTPBasicCredentials = Depends(seguranca)) -> str:
 @asynccontextmanager
 async def ciclo(app: FastAPI):
     sched = None if os.getenv("SEM_AGENDADOR") else agendador.iniciar()
+    try:
+        from .orquestrador import limpar_rejeitados
+        limpar_rejeitados()  # rejeitado = apagado (limpa os antigos)
+    except Exception:
+        log.exception("Falha limpando os posts rejeitados")
     if not os.getenv("SEM_AGENDADOR"):
         from .agents import compositor  # trilhas originais: criadas uma vez, na primeira vez que o sistema sobe
         if len(list(compositor.pasta().glob("*.mp3"))) < len(compositor.CLIMAS) * 2:
@@ -213,8 +218,9 @@ def acao_rapida(pid: int, acao: str = Form(...), _=Depends(autenticar)):
         em_segundo_plano(f"Criando de novo a mídia do post #{pid}", refazer_midia, p)
         return voltar("/fila", "⏳ Criando de novo. Acompanhe na barra lá em cima.")
     if acao == "rejeitar":
-        p.status = db.REJEITADO
-        db.salvar(p)
+        from .orquestrador import descartar
+        n = descartar(p)
+        return voltar("/fila", "🗑️ Post rejeitado e apagado" + (f" (com {n - 1} cópia(s) do vídeo)" if n > 1 else "") + ".")
     elif acao in ("aprovar", "agora"):
         p.status, p.tentativas, p.erro = db.APROVADO, 0, ""
         db.salvar(p)

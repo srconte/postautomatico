@@ -162,3 +162,22 @@ def test_refazer_post_que_nunca_teve_roteiro():
     novo = orquestrador.refazer_midia(p)
     assert novo.conteudo.get("slides") and any(m.endswith(".mp4") for m in novo.midias)
     assert novo.status != db.ERRO and not novo.erro
+
+
+def test_rejeitar_apaga_post_e_copias():
+    from fastapi.testclient import TestClient
+    from e10post import db
+    from e10post.orquestrador import gerar_dia
+    from e10post.web import app
+    ag = config.agenda()
+    config.salvar_agenda({**ag, "youtube": {"ativo": True, "videos": [{"horario": "19:00", "reaproveitar_reel": True}]}})
+    posts = gerar_dia(date(2030, 8, 7), incluir_passados=True)
+    reel = next(p for p in posts if p.plataforma == "instagram" and p.formato == "reel")
+    copia = next(p for p in posts if p.plataforma == "youtube")
+    arq = config.settings().dir_midia / reel.midias[0]
+    assert arq.exists()
+    r = TestClient(app).post(f"/post/{reel.id}/rapido", auth=("admin", "teste"), data={"acao": "rejeitar"},
+                             follow_redirects=False)
+    assert r.status_code == 303
+    assert db.buscar(reel.id) is None and db.buscar(copia.id) is None and not arq.exists()
+    config.salvar_agenda(ag)

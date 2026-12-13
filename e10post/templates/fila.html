@@ -6,7 +6,6 @@
   <a class="btn {{ 'azul' if status=='aguardando_aprovacao' else 'cinza' }}" href="/fila?status=aguardando_aprovacao">Aguardando aprovação</a>
   <a class="btn {{ 'azul' if status=='aprovado' else 'cinza' }}" href="/fila?status=aprovado">Aprovados</a>
   <a class="btn {{ 'azul' if status=='publicado' else 'cinza' }}" href="/fila?status=publicado">Publicados</a>
-  <a class="btn {{ 'azul' if status=='rejeitado' else 'cinza' }}" href="/fila?status=rejeitado">Rejeitados</a>
   <a class="btn {{ 'azul' if status=='erro' else 'cinza' }}" href="/fila?status=erro">Com erro</a>
 </div>
 <div class="grid">{% for p in posts %}{{ card(p) }}{% else %}<p>Nada por aqui.</p>{% endfor %}</div>
