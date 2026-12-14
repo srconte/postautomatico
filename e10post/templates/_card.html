@@ -1,7 +1,7 @@
 {% macro card(p) %}
 <div class="card">
   {% set simulado = p.status == 'publicado' and p.id_externo.startswith('teste-') %}
-  <div>{% if simulado %}<span class="tag" style="background:#fff3cd;color:#7a5b00">🧪 só simulado (modo teste)</span>{% else %}<span class="tag st-{{ p.status }}">{{ {'aprovado':'✅ aprovado · agendado','aguardando':'aguardando sua aprovação','publicado':'✅ publicado','erro':'❌ erro'}.get(p.status, p.status|replace('_',' ')) }}</span>{% endif %}{% if p.plataforma != 'instagram' %}<span class="tag" style="background:#1b2430;color:#fff">{{ {'youtube':'YouTube','tiktok':'TikTok'}.get(p.plataforma, p.plataforma) }}</span>{% endif %}<span class="tag">{{ 'vídeo' if p.plataforma != 'instagram' else p.formato }}</span><span class="tag">{{ p.agendado_para[8:10] }}/{{ p.agendado_para[5:7] }} {{ p.agendado_para[11:16] }}</span></div>
+  <div>{% if simulado %}<span class="tag" style="background:#fff3cd;color:#7a5b00">🧪 só simulado (modo teste)</span>{% else %}<span class="tag st-{{ p.status }}">{{ {'aprovado':'✅ aprovado · agendado','aguardando':'aguardando sua aprovação','publicado':'✅ publicado','publicando':'⏳ publicando agora…','erro':'❌ erro'}.get(p.status, p.status|replace('_',' ')) }}</span>{% endif %}{% if p.plataforma != 'instagram' %}<span class="tag" style="background:#1b2430;color:#fff">{{ {'youtube':'YouTube','tiktok':'TikTok'}.get(p.plataforma, p.plataforma) }}</span>{% endif %}<span class="tag">{{ 'vídeo' if p.plataforma != 'instagram' else p.formato }}</span><span class="tag">{{ p.agendado_para[8:10] }}/{{ p.agendado_para[5:7] }} {{ p.agendado_para[11:16] }}</span></div>
   <h3 style="margin:6px 0 10px">{{ p.titulo }}</h3>
   {% set video = videos_de(p) %}{% set imgs = imagens_de(p) %}
   {% if p.erro %}<div class="erro"><b>{{ 'Por que não publicou:' if (video or imgs) else 'O que aconteceu:' }}</b> {{ p.erro }}
@@ -19,7 +19,7 @@
   <form method="post" action="/post/{{ p.id }}/rapido" style="margin-top:10px">
     <a class="btn cinza" href="/post/{{ p.id }}">✏️ Editar</a>
     {% if simulado %}<button class="btn azul" name="acao" value="agora" onclick="return confirm('Publicar de verdade no Instagram agora?')">Publicar de verdade</button>{% endif %}
-    {% if p.status != 'publicado' and (video or imgs) %}
+    {% if p.status not in ('publicado', 'publicando') and (video or imgs) %}
     {% if p.status != 'aprovado' %}<button class="btn verde" name="acao" value="aprovar">Aprovar</button>{% endif %}
     <button class="btn azul" name="acao" value="agora" onclick="return confirm('Publicar agora?')">Publicar agora</button>
     {% endif %}

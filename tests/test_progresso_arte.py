@@ -181,3 +181,42 @@ def test_rejeitar_apaga_post_e_copias():
     assert r.status_code == 303
     assert db.buscar(reel.id) is None and db.buscar(copia.id) is None and not arq.exists()
     config.salvar_agenda(ag)
+
+
+def test_publica_uma_vez_so_e_copia_vai_junto(monkeypatch):
+    import threading
+    import time
+    from fastapi.testclient import TestClient
+    from e10post import db
+    from e10post.agents import publicador
+    from e10post.orquestrador import gerar_dia
+    from e10post.platforms import ResultadoPublicacao
+    from e10post.web import app
+    ag = config.agenda()
+    config.salvar_agenda({**ag, "youtube": {"ativo": True, "videos": [{"horario": "19:00", "reaproveitar_reel": True}]}})
+    posts = gerar_dia(date(2030, 9, 4), incluir_passados=True)
+    reel = next(p for p in posts if p.plataforma == "instagram" and p.formato == "reel")
+    copia = next(p for p in posts if p.plataforma == "youtube")
+    assert copia.status == db.AGUARDANDO
+    envios = []
+
+    class Lento:
+        def publicar(self, *a, **k):
+            envios.append(1)
+            time.sleep(0.3)
+            return ResultadoPublicacao(id_externo="x1", link="")
+    monkeypatch.setattr(publicador, "obter", lambda plat: Lento())
+    c = TestClient(app)
+    c.post(f"/post/{reel.id}/rapido", auth=("admin", "teste"), data={"acao": "aprovar"})
+    assert db.buscar(copia.id).status == db.APROVADO  # aprovar o Reel aprova o YouTube
+    # agendador e botão ao mesmo tempo: só um envia
+    p1, p2 = db.buscar(reel.id), db.buscar(reel.id)
+    t = threading.Thread(target=publicador.publicar_post, args=(p1,))
+    t.start()
+    time.sleep(0.05)
+    publicador.publicar_post(p2)
+    t.join()
+    assert len(envios) == 1 and db.buscar(reel.id).status == db.PUBLICADO
+    r = c.post(f"/post/{reel.id}/rapido", auth=("admin", "teste"), data={"acao": "agora"}, follow_redirects=False)
+    assert "j%C3%A1" in r.headers["location"] and len(envios) == 1
+    config.salvar_agenda(ag)

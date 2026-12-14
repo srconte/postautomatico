@@ -17,6 +17,11 @@ def legenda_final(p: db.Post) -> str:
 
 
 def publicar_post(p: db.Post) -> db.Post:
+    """Publica uma única vez: se outro processo (agendador x botão) já está enviando, não envia de novo."""
+    if not db.reservar_para_publicar(p.id):
+        log.info("Post #%s já está sendo publicado (ou não está aprovado); ignorando", p.id)
+        return db.buscar(p.id) or p
+    p.status = db.PUBLICANDO
     midias = [settings().dir_midia / m for m in p.midias]
     if p.formato == "reel":
         midias = [m for m in midias if m.suffix == ".mp4"]
@@ -28,8 +33,7 @@ def publicar_post(p: db.Post) -> db.Post:
     except Exception as e:  # noqa: BLE001 - registramos qualquer falha no post
         p.tentativas += 1
         p.erro = str(e)[:1000]
-        if p.tentativas >= 3:
-            p.status = db.ERRO
+        p.status = db.ERRO if p.tentativas >= 3 else db.APROVADO
         log.exception("Falha ao publicar #%s", p.id)
     return db.salvar(p)
 

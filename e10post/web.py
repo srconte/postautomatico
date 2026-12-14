@@ -48,6 +48,8 @@ def autenticar(cred: HTTPBasicCredentials = Depends(seguranca)) -> str:
 
 @asynccontextmanager
 async def ciclo(app: FastAPI):
+    db.destravar_publicando()  # envio interrompido por reinício não é repetido sozinho
+    db.sincronizar_copias()  # YouTube/TikTok de Reels já aprovados que ficaram esperando
     sched = None if os.getenv("SEM_AGENDADOR") else agendador.iniciar()
     try:
         from .orquestrador import limpar_rejeitados
@@ -210,6 +212,23 @@ def fila(request: Request, status: str | None = None, _=Depends(autenticar)):
                   titulos.get(status, "📋 Fila de posts"), posts=posts, status=status)
 
 
+def _copias_de(p: db.Post) -> list[db.Post]:
+    return [c for c in db.listar(limite=2000) if c.conteudo.get("copia_do_post") == p.id]
+
+
+def aprovar_copias(p: db.Post, agora: bool = False) -> None:
+    """Aprovou o Reel: as cópias dele no YouTube/TikTok (mesmo vídeo) também ficam aprovadas."""
+    for c in _copias_de(p):
+        if c.status in (db.PUBLICADO, db.PUBLICANDO):
+            continue
+        c.status, c.tentativas, c.erro = db.APROVADO, 0, ""  # (c é cópia ainda não enviada)
+        c.titulo, c.legenda = p.titulo, p.legenda
+        c.conteudo["hashtags"] = p.conteudo.get("hashtags", [])
+        if agora:
+            c.agendado_para = datetime.now(settings().fuso).replace(microsecond=0).isoformat()
+        db.salvar(c)
+
+
 @app.post("/post/{pid}/rapido")
 def acao_rapida(pid: int, acao: str = Form(...), _=Depends(autenticar)):
     p = db.buscar(pid) or _404()
@@ -222,16 +241,21 @@ def acao_rapida(pid: int, acao: str = Form(...), _=Depends(autenticar)):
         n = descartar(p)
         return voltar("/fila", "🗑️ Post rejeitado e apagado" + (f" (com {n - 1} cópia(s) do vídeo)" if n > 1 else "") + ".")
     elif acao in ("aprovar", "agora"):
-        p.status, p.tentativas, p.erro = db.APROVADO, 0, ""
-        db.salvar(p)
+        if not db.aprovar(p.id):
+            return voltar("/fila", "⏳ Esse post já está sendo publicado ou já saiu. Não precisa clicar de novo.")
+        p = db.buscar(p.id) or p
+        aprovar_copias(p, agora=acao == "agora")
         if acao == "agora":
             p = publicador.publicar_post(p)
+            if p.status == db.PUBLICANDO:
+                return voltar("/fila", "⏳ Ele já está sendo publicado agora (pelo horário agendado). Não precisa clicar de novo.")
             if p.status != db.PUBLICADO:
                 return voltar("/fila", f"❌ Não publicou: {p.erro[:300]}")
             if p.id_externo.startswith("teste-"):
                 return voltar("/fila", "🧪 MODO TESTE LIGADO: o post NÃO foi para o Instagram, foi só simulado. "
                                        "Desligue o modo teste em Configurações e clique em “Publicar de verdade”.")
-            return voltar("/fila", "✅ Publicado no Instagram!")
+            return voltar("/fila", "✅ Publicado!" + (" O YouTube/TikTok com o mesmo vídeo sai no próximo minuto."
+                                                   if _copias_de(p) else ""))
         quando = datetime.fromisoformat(p.agendado_para)
         if quando <= datetime.now(settings().fuso):
             return voltar("/fila", "✅ Aprovado. O horário já passou, então ele vai ao ar no próximo minuto.")
@@ -273,13 +297,15 @@ async def salvar_post(request: Request, pid: int, _=Depends(autenticar)):
     quando = str(form.get("quando", ""))
     if quando:
         p.agendado_para = datetime.fromisoformat(quando).replace(tzinfo=settings().fuso).isoformat()
-    if p.pilar != "repost_autorizado":
+    if p.pilar not in ("repost_autorizado", "meu_video"):  # vídeo seu não vira arte da IA
         c = conteudo_do_post(p)
         c.titulo = slides[0]["titulo"]
         p = renderizar(p, c)
     if acao == "salvar_aprovar":
         p.status, p.tentativas, p.erro = db.APROVADO, 0, ""
     db.salvar(p)
+    if acao == "salvar_aprovar":
+        aprovar_copias(p)
     return voltar(f"/post/{pid}", "Salvo e arte refeita ✅")
 
 
@@ -289,6 +315,7 @@ def aprovar_todos(_=Depends(autenticar)):
         if not p.revisao.startswith("REPROVADO") and p.pilar != "repost_autorizado":
             p.status = db.APROVADO
             db.salvar(p)
+            aprovar_copias(p)
     return voltar("/fila", "Pendentes aprovados ✅")
 
 

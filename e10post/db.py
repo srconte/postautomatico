@@ -17,6 +17,7 @@ APROVADO = "aprovado"
 PUBLICADO = "publicado"
 REJEITADO = "rejeitado"
 ERRO = "erro"
+PUBLICANDO = "publicando"  # reservado por quem está enviando (evita postar 2 vezes)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -231,3 +232,38 @@ def listar_tendencias(limite: int = 50) -> list[dict]:
 def apagar(pid: int) -> None:
     with conexao() as con:
         con.execute("DELETE FROM posts WHERE id=?", (pid,))
+
+
+def reservar_para_publicar(pid: int) -> bool:
+    """Marca o post como 'publicando' só se ele estiver aprovado. Quem conseguir, publica; os outros desistem."""
+    with conexao() as con:
+        cur = con.execute("UPDATE posts SET status=? WHERE id=? AND status=?", (PUBLICANDO, pid, APROVADO))
+        return cur.rowcount == 1
+
+
+def destravar_publicando() -> int:
+    """Depois de reiniciar: um envio que ficou pela metade vira erro (pode ter saído; confira antes de repetir)."""
+    with conexao() as con:
+        cur = con.execute("UPDATE posts SET status=?, erro=? WHERE status=?",
+                          (ERRO, "O envio foi interrompido (o sistema reiniciou). Confira na rede se o post saiu "
+                                 "antes de clicar em 'Tentar publicar de novo'.", PUBLICANDO))
+        return cur.rowcount
+
+
+def aprovar(pid: int) -> bool:
+    """Aprova sem atropelar um envio em andamento ou um post já publicado de verdade."""
+    with conexao() as con:
+        cur = con.execute(
+            "UPDATE posts SET status=?, tentativas=0, erro='' WHERE id=? AND status!=? "
+            "AND NOT (status=? AND id_externo NOT LIKE 'teste-%')", (APROVADO, pid, PUBLICANDO, PUBLICADO))
+        return cur.rowcount == 1
+
+
+def sincronizar_copias() -> int:
+    """Cópias (YouTube/TikTok) esperando aprovação de um Reel que você já aprovou/publicou: aprova também."""
+    n = 0
+    for c in listar(AGUARDANDO, limite=2000):
+        origem = buscar(c.conteudo.get("copia_do_post") or 0)
+        if origem and origem.status in (APROVADO, PUBLICANDO, PUBLICADO):
+            n += aprovar(c.id)
+    return n
