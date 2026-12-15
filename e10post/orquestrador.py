@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 
 from . import db, progresso, uso
 from .agents import banco_imagens, designer, editor_video, estrategista, ilustrador, locutor, redator, revisor
-from .config import agenda, e_motion, marca, settings
+from .config import agenda, e_motion, marca, reel_animado, settings
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
     visual = marca().get("visual", {})
     estilo = post.conteudo.get("estilo") or escolher_estilo(post)
     post.conteudo["estilo"] = estilo
-    if post.formato == "reel" and e_motion(post.pilar):  # vídeo animado (motion graphics)
+    if reel_animado(post.pilar, post.formato):  # vídeo animado (motion graphics)
         post.conteudo["estilo"] = "motion"
         return _finalizar(post, conteudo, renderizar_motion(conteudo, pasta))
 
@@ -147,7 +147,9 @@ def renderizar_motion(conteudo: redator.Conteudo, pasta) -> list:
         fala = getattr(s, "fala", "") or f"{s.titulo}. {s.texto}"
         cenas_v.append(editor_video.Cena(imagem=pasta / f"capa_{i + 1:02d}.jpg",
                                          voz=locutor.narrar(fala, pasta / f"voz_{i + 1:02d}.mp3")))
-    duracoes, inicios, _ = editor_video.tempos(cenas_v)
+    duracoes, inicios, vozes = editor_video.tempos(cenas_v)
+    from .config import config_motion
+    legendas = bool(config_motion().get("legendas", True))
     total = inicios[-1] + duracoes[-1]
     capas = []
     for i, (s, cv) in enumerate(zip(slides, cenas_v)):
@@ -159,8 +161,11 @@ def renderizar_motion(conteudo: redator.Conteudo, pasta) -> list:
             if not foto and banco_imagens.disponivel():
                 foto = banco_imagens.buscar_foto(s.busca_imagem or "sales team", True, set())
         progresso.detalhe(f"🎞️ animando a cena {i + 1} de {len(slides)}", 0.45 + 0.4 * i / len(slides))
+        fala = (getattr(s, "fala", "") or "") if legendas else ""
+        voz_dur = editor_video._duracao_audio(cv.voz) if fala and cv.voz else 0.0
         cv.video = animador.renderizar_cena(dados, duracoes[i], pasta / f"cena_{i + 1:02d}.mp4",
-                                            inicio_global=inicios[i], total=total, foto=foto, semente=i)
+                                            inicio_global=inicios[i], total=total, foto=foto, semente=i,
+                                            fala=fala, voz_inicio=vozes[i] - inicios[i], voz_duracao=voz_dur)
         capas.append(animador.capa(dados, cv.imagem, foto))
     trilha = editor_video.escolher_musica(getattr(conteudo, "clima_musica", "") or "corporativa")
     progresso.detalhe("🎬 juntando cenas, voz e música", 0.88)
@@ -326,7 +331,7 @@ def gerar_dia(dia: date | None = None, incluir_passados: bool = False) -> list[d
     relatorio: list[dict] = []
 
     def anotar(pauta, situacao: str, detalhe: str = ""):
-        nome = "Vídeo animado" if e_motion(pauta.pilar) and pauta.plataforma == "instagram" else {
+        nome = "Vídeo animado" if reel_animado(pauta.pilar, pauta.formato) and pauta.plataforma == "instagram" else {
             "reel": "Reel", "story": "Story", "feed": "Feed", "carrossel": "Carrossel"}.get(pauta.formato, pauta.formato)
         if pauta.plataforma != "instagram":
             nome = {"youtube": "YouTube Short", "tiktok": "TikTok"}.get(pauta.plataforma, pauta.plataforma)
@@ -389,7 +394,7 @@ def _nome_pauta(pauta) -> str:
     if pauta.plataforma != "instagram":
         return {"youtube": "▶️ YouTube Short (cópia do Reel)", "tiktok": "🎵 TikTok (cópia do Reel)"}.get(pauta.plataforma, "")
     if pauta.formato == "reel":
-        return "🎞️ Vídeo animado" if e_motion(pauta.pilar) else "🎬 Reel (vídeo)"
+        return "🎞️ Vídeo animado" if reel_animado(pauta.pilar, pauta.formato) else "🎬 Reel (vídeo)"
     return {"story": "📱 Story", "feed": "🖼️ Post do feed", "carrossel": "🖼️ Carrossel"}.get(pauta.formato, pauta.formato)
 
 

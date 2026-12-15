@@ -60,7 +60,9 @@ def montar_grade(dia: date) -> list[Pauta]:
     for slot in ag.get("reels", []):
         if motion and slot["horario"] == motion.horario:
             continue  # dia de vídeo animado: ele ocupa o lugar do Reel desse horário
-        lista = slot.get("pilares_rotativos") or ["dica_vendas_video"]
+        lista = list(slot.get("pilares_rotativos") or ["dica_vendas_video"])
+        if config_motion().get("todos_reels", True):  # entram no rodízio dos Reels (pedido do dono)
+            lista += [x for x in ("motion_cliente_bravo", "motion_tecnico") if x not in lista]
         grade.append(Pauta(plataforma="instagram", formato="reel", pilar=lista[n % len(lista)], horario=slot["horario"]))
     if motion:
         grade.append(motion)

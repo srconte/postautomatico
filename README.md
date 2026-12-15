@@ -184,13 +184,18 @@ Menu **📊 Uso das IAs** responde 3 perguntas:
 O Início mostra o gasto do mês.
 
 
-## 🎞️ Vídeos animados (motion graphics)
+## 🎞️ Vídeos animados (motion graphics 2D)
 
-O vídeo mais caprichado da semana (padrão: **terça e sexta às 18:30**, no lugar do Reel desse horário). Tudo é animado nas cores e no logo da marca, com locução e música:
-contador de estatística, listas com ✓, método em etapas (SPIN), conversa cliente x vendedor (quebra de objeção), certo x errado (pitch), storytelling com foto, frase de impacto e chamada final.
-Assuntos em rodízio: SPIN Selling, quebra de objeção, estatísticas, storytelling, rapport, pitch, dicas. O roteiro é escrito pelo Claude Sonnet (fica ~US$ 0,05 por vídeo).
-Configure em **🗓️ Agenda → Vídeos animados**. A mesma tela mostra **quantos posts saem por dia, semana e mês**.
+**Todo Reel e YouTube Short é animado** (dá para desligar em 🗓️ Agenda → Vídeos animados). O Claude é o diretor:
+olha as tendências do Caçador, os posts campeões da conta e o que já foi feito, e decide tema, formato viral
+(POV, quiz, conversa de WhatsApp, mito x verdade, cliente bravo, técnico para iniciante…) e roteiro de 25 a 45 s.
 
+Cenas disponíveis: gancho, número animado, lista, etapas (SPIN), objeção, certo x errado, história com foto, frase,
+**conversa de WhatsApp**, **ligação de cliente**, **quiz com contagem 3-2-1**, **gráfico de barras**, **fluxo**
+(ex.: provedor → fibra → ONU → roteador), **personagens 2D** (cliente e vendedor com emoção: bravo, feliz…) e
+**casa em cartoon** (fibra chegando, ONU, roteador soltando Wi-Fi, aparelhos conectando; roteador no armário x
+bem posicionado; 2.4 GHz x 5 GHz). Legenda dinâmica palavra por palavra e "punch" na troca de cena.
+Assuntos fixos no rodízio além dos de vendas: **cliente bravo/objeções (2D)** e **técnico para vendedor iniciante**.
 
 ## 🎥 Meus vídeos (você grava, a IA faz o resto)
 No menu 🎥 Meus vídeos, envie o vídeo pronto (MP4/MOV). O sistema converte para o formato das redes, tira a capa,

@@ -37,7 +37,7 @@ MODOS = {
     "economico": {"leve": (HAIKU, "low"), "texto": (HAIKU, "medium"), "video": (HAIKU, "medium"), "pesquisa": (HAIKU, "low"),
                   "diretor": (SONNET, "medium"), "motion": (SONNET, "medium")},
     "equilibrado": {"leve": (HAIKU, "low"), "texto": (SONNET, "low"), "video": (SONNET, "low"), "pesquisa": (SONNET, "low"),
-                    "diretor": (SONNET, "high"), "motion": (SONNET, "medium")},
+                    "diretor": (SONNET, "high"), "motion": (SONNET, "high")},
     "maximo": {"leve": (None, "medium"), "texto": (None, "medium"), "video": (None, "medium"), "pesquisa": (None, "medium"),
                "diretor": (None, "high"), "motion": (None, "high")},
 }

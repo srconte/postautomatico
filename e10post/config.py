@@ -308,10 +308,28 @@ PILARES_MOTION = {
     "motion_dicas": {"nome": "Motion: dicas e soluções de vendas", "motion": True, "carrossel": False,
                      "descricao": "Vídeo animado com 3 a 5 dicas práticas ou soluções para um problema comum do "
                      "time de vendas (follow-up, fechamento, metas, pós-venda)."},
+    "motion_cliente_bravo": {"nome": "Motion: cliente bravo e objeções (animação 2D)", "motion": True,
+                             "carrossel": False,
+                             "descricao": "Animação 2D com personagens (cena 'personagens'): cliente irritado (internet "
+                             "caiu, cobrança errada, técnico não veio, quer cancelar) ou uma objeção difícil ('tá caro', "
+                             "'vou pensar', 'o concorrente é mais barato'). Mostre o jeito errado e o jeito certo de "
+                             "responder (escuta, empatia, solução, combinar o próximo passo) e a frase exata que o "
+                             "vendedor/atendente pode usar."},
+    "motion_tecnico": {"nome": "Motion: técnico para vender (iniciante)", "motion": True, "carrossel": False,
+                       "descricao": "Vídeo animado que ensina ao vendedor INICIANTE de provedor a parte técnica que ele "
+                       "precisa para vender, de um jeito simples, com a cena 'fluxo' mostrando o caminho: como a "
+                       "internet chega na casa (provedor, fibra óptica, caixa na rua, ONU, roteador, aparelhos), "
+                       "Wi-Fi 2.4 GHz x 5 GHz, onde colocar o roteador, mega contratado x velocidade real no celular, "
+                       "cabo x Wi-Fi, ping/latência para jogos e chamadas, Wi-Fi 6 e mesh, quantos aparelhos o plano "
+                       "aguenta, fibra x rádio x cabo. Sempre termine com COMO USAR ISSO NA VENDA (a frase que o "
+                       "vendedor fala para o cliente). Um assunto por vídeo, sem jargão sem explicar."},
 }
 MOTION_PADRAO = {"ativo": True, "horario": "18:30", "dias": ["ter", "sex"],
-                 "pilares_rotativos": ["motion_spin", "motion_objecao", "motion_estatistica", "motion_storytelling",
-                                       "motion_rapport", "motion_pitch", "motion_dicas"]}
+                 "todos_reels": True,  # TODO Reel/Short vira vídeo animado, com roteiro viral do Claude
+                 "legendas": True,     # legenda dinâmica palavra por palavra
+                 "pilares_rotativos": ["motion_cliente_bravo", "motion_tecnico", "motion_spin", "motion_objecao",
+                                       "motion_cliente_bravo", "motion_tecnico", "motion_estatistica",
+                                       "motion_storytelling", "motion_rapport", "motion_pitch", "motion_dicas"]}
 
 
 def pilares() -> dict[str, dict]:
@@ -325,6 +343,16 @@ def config_motion() -> dict:
 
 def e_motion(pilar: str) -> bool:
     return bool(pilares().get(pilar, {}).get("motion"))
+
+
+SEM_ANIMACAO = ("meu_video", "repost_autorizado")  # vídeos que já vêm prontos
+
+
+def reel_animado(pilar: str, formato: str) -> bool:
+    """Este vídeo é feito em motion graphics? (os de motion sempre; os demais Reels se 'todos_reels' estiver ligado)"""
+    if formato != "reel" or pilar in SEM_ANIMACAO:
+        return False
+    return e_motion(pilar) or bool(config_motion().get("todos_reels", True))
 
 
 def caminho(rel: str) -> Path:

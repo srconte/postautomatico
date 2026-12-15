@@ -76,7 +76,7 @@ def test_relatorio_da_producao_explica_o_que_aconteceu(monkeypatch):
     assert rel["dia"] == "2031-04-09"
     erro = [r for r in rel["itens"] if r["situacao"] == "erro"]
     assert len(erro) == 1 and "Gemini fora do ar" in erro[0]["detalhe"]
-    assert any(r["tipo"] == "Reel" and r["situacao"] == "criado" for r in rel["itens"])
+    assert any(r["tipo"] in ("Reel", "Vídeo animado") and r["situacao"] == "criado" for r in rel["itens"])
     # dia passado sem incluir_passados: tudo "horário passou"
     orquestrador.gerar_dia(date(2020, 1, 1))
     assert {r["situacao"] for r in orquestrador.ultima_producao()["itens"]} == {"horario_passou"}
@@ -85,3 +85,33 @@ def test_relatorio_da_producao_explica_o_que_aconteceu(monkeypatch):
     monkeypatch.setattr(diretor, "briefing_salvo", lambda: {"texto": "x"})
     with TestClient(web.app) as c:
         assert "Última produção" in c.get("/", auth=AUTH).text
+
+
+def test_cenas_novas_renderizam(tmp_path):
+    from e10post.agents import animador
+    cenas = [
+        {"tipo": "chat", "rotulo": "Carlos", "itens": ["C: Tá caro", "V: Caro comparado a quê?"]},
+        {"tipo": "ligacao", "rotulo": "Dona Marta", "titulo": "Quero cancelar"},
+        {"tipo": "quiz", "titulo": "O que fazer?", "itens": ["A) Desconto", "B) Perguntar"], "rotulo": "B"},
+        {"tipo": "grafico", "titulo": "Conversão", "itens": ["Sem: 8%", "Com: 31%"]},
+        {"tipo": "fluxo", "titulo": "Caminho", "itens": ["Provedor: origem", "ONU: recebe", "Roteador: Wi-Fi"]},
+        {"tipo": "personagens", "itens": ["C(bravo): Caiu de novo!", "V(neutro): Vou resolver agora", "C(feliz): Ótimo"]},
+        {"tipo": "casa", "rotulo": "ruim", "titulo": "Roteador no armário"},
+        {"tipo": "casa", "rotulo": "frequencias"},
+    ]
+    for i, c in enumerate(cenas):
+        v = animador.renderizar_cena(c, 1.2, tmp_path / f"c{i}.mp4", fala="Olha só isso aqui na É dez",
+                                     voz_inicio=0.1, voz_duracao=1.0)
+        assert v.stat().st_size > 1000
+    p = animador.tempos_palavras("Fala com a É dez agora", 0.5, 2.0)
+    assert [x[0] for x in p] == ["Fala", "com", "a", "E10", "agora"] and p[0][1] == 0.5 and p[-1][2] <= 2.5
+
+
+def test_todos_os_reels_animados():
+    from e10post.config import reel_animado
+    assert reel_animado("dica_vendas_video", "reel")
+    assert not reel_animado("meu_video", "reel") and not reel_animado("dica_vendas_carrossel", "carrossel")
+    ag = config.agenda()
+    config.salvar_agenda({**ag, "motion": {**config.config_motion(), "todos_reels": False}})
+    assert not reel_animado("dica_vendas_video", "reel") and reel_animado("motion_spin", "reel")
+    config.salvar_agenda(ag)

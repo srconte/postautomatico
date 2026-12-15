@@ -454,7 +454,7 @@ def resumo_publicacoes() -> list[dict]:
             if p.plataforma != "instagram":
                 chave = {"youtube": "▶️ YouTube Shorts", "tiktok": "🎵 TikTok"}[p.plataforma]
             elif p.formato == "reel":
-                chave = "🎞️ Vídeo animado (motion)" if config.e_motion(p.pilar) else "🎬 Reels"
+                chave = "🎞️ Vídeo animado (motion)" if config.reel_animado(p.pilar, p.formato) else "🎬 Reels"
             else:
                 chave = {"story": "📱 Stories", "carrossel": "🖼️ Feed (imagem/carrossel)",
                          "feed": "🖼️ Feed (imagem/carrossel)"}[p.formato]
@@ -562,6 +562,7 @@ def salvar_agenda(dados: str = Form(...), _=Depends(autenticar)):
     if isinstance(mo, dict):
         from .agents.estrategista import DIAS_SEMANA
         ag["motion"] = {"ativo": bool(mo.get("ativo")),
+                        "todos_reels": bool(mo.get("todos_reels", True)), "legendas": bool(mo.get("legendas", True)),
                         "horario": mo["horario"] if _hora_ok(mo.get("horario")) else config.config_motion()["horario"],
                         "dias": [d for d in DIAS_SEMANA if d in (mo.get("dias") or [])],
                         "pilares_rotativos": [x for x in mo.get("pilares_rotativos", []) if x in validos]

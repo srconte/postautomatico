@@ -102,7 +102,7 @@ def test_divisao_claude_videos_gemini_textos(monkeypatch):
                         redator.Conteudo(titulo="t", slides=[redator.Slide(titulo="a")], legenda="l", hashtags=[]))
     for formato in ("reel", "feed"):
         redator.escrever(estrategista.Pauta(plataforma="instagram", formato=formato, pilar="dica_rapida", horario="10:00"))
-    assert chamadas == ["video", "texto"]
+    assert chamadas == ["motion", "texto"]  # Reel agora é animado (roteiro do Claude)
 
 
 def test_trilha_pelo_clima():

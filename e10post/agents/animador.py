@@ -10,6 +10,18 @@ Cada cena do roteiro tem um "tipo" e vira uma animação própria:
   historia   -> foto de fundo com zoom + legenda aparecendo (storytelling)
   frase      -> frase de impacto com destaque animado
   cta        -> logo + chamada para ação pulsando
+  chat       -> conversa de WhatsApp entre cliente e vendedor, mensagem a mensagem
+  ligacao    -> tela de ligação (cliente ligando) com onda de voz e cronômetro
+  quiz       -> pergunta com alternativas, contagem 3-2-1 e revelação da certa (gera comentários)
+  grafico    -> barras crescendo com os números (antes x depois, comparativos)
+  personagens-> animação 2D: cliente e vendedor desenhados, com emoção (bravo, neutro, feliz...), boca mexendo
+                quando falam e balões de fala (objeções, cliente bravo, retenção)
+  casa       -> CARTOON da casa em corte: poste, fibra com a luz correndo, ONU, roteador soltando Wi-Fi e os
+                aparelhos conectando. Variações (rotulo): caminho | ruim (roteador escondido) | bom | frequencias
+  fluxo      -> caminho animado (ex.: Provedor -> Fibra -> ONU -> Roteador -> Celular) com o "sinal" correndo
+
+Legenda dinâmica: a fala do locutor aparece palavra por palavra (a palavra dita acende), como nos vídeos que viralizam.
+Cada cena entra com um "punch" (zoom rápido) para dar ritmo.
 
 Fundo vivo: manchas de cor da marca flutuando, partículas e barra de progresso do vídeo.
 Os quadros são desenhados com Pillow e enviados direto ao ffmpeg (sem arquivos temporários).
@@ -30,7 +42,9 @@ from .designer import _cor, _fonte, _visual, limpar
 W, H = 1080, 1920
 FPS = 30
 MARGEM = 90
-TIPOS = ("gancho", "numero", "lista", "etapas", "objecao", "comparacao", "historia", "frase", "cta")
+TIPOS = ("gancho", "numero", "lista", "etapas", "objecao", "comparacao", "historia", "frase", "cta",
+         "chat", "ligacao", "quiz", "grafico", "fluxo", "personagens", "casa")
+Y_LEGENDA = H - 330  # faixa da legenda dinâmica (as cenas evitam desenhar aqui)
 
 
 # ----------------------------------------------------------------------
@@ -448,17 +462,624 @@ def cena_cta(img, d, e, c, t):
                 ty += int(fb.size * 1.2)
 
 
+def _tique(d, cx, cy, cor, escala=1.0, largura=7):
+    d.line([(cx - 14 * escala, cy), (cx - 4 * escala, cy + 10 * escala), (cx + 15 * escala, cy - 11 * escala)],
+           fill=cor, width=largura)
+
+
+def _mensagens(c) -> list[tuple[bool, str]]:
+    """itens 'C: ...' (cliente) / 'V: ...' (vendedor). Sem prefixo: alterna, começando pelo cliente."""
+    msgs = []
+    for k, it in enumerate(i for i in (c.get("itens") or []) if i):
+        cab, _, resto = it.partition(":")
+        if resto and cab.strip().upper() in ("C", "CLIENTE", "V", "VENDEDOR", "EU", "VOCÊ", "VOCE"):
+            msgs.append((cab.strip().upper() not in ("C", "CLIENTE"), resto.strip()))
+        else:
+            msgs.append((k % 2 == 1, it.strip()))
+    return msgs[:6]
+
+
+def cena_chat(img, d, e, c, t):
+    # cabeçalho do "WhatsApp"
+    topo = 250
+    d.rounded_rectangle((MARGEM - 20, topo, W - MARGEM + 20, topo + 150), radius=40, fill=(*e.escuro, 235))
+    d.ellipse((MARGEM + 10, topo + 30, MARGEM + 100, topo + 120), fill=(*e.sec, 255))
+    nome = limpar(c.get("rotulo") or "Cliente")
+    fi = _fonte(48, "Black")
+    d.text((MARGEM + 55 - d.textlength(nome[:1].upper(), font=fi) / 2, topo + 45), nome[:1].upper(), font=fi, fill=e.txt)
+    d.text((MARGEM + 125, topo + 30), nome, font=_fonte(46, "ExtraBold"), fill=e.txt)
+    msgs = _mensagens(c)
+    n = max(1, len(msgs))
+    passo = max(0.9, (c.get("_dur", 6) - 1.0) / n)
+    status = "digitando..." if any(0 < t - (0.4 + passo * k) < 0.55 and v for k, (v, _) in enumerate(msgs)) else "online"
+    d.text((MARGEM + 125, topo + 86), status, font=_fonte(32, "Medium"), fill=(*e.txt, 190))
+    if c.get("titulo"):
+        p = sai(_prog(t, 0.0, 0.4))
+        _texto_centro(d, c["titulo"], _fonte(52, "Black"), topo + 175, e.txt, alfa=255 * p)
+    fonte = _fonte(52, "Bold")
+    alturas, visiveis = [], []
+    for k, (vend, txt) in enumerate(msgs):
+        ini = 0.4 + passo * k + (0.55 if vend else 0)
+        if t >= ini - 0.55:
+            visiveis.append((k, vend, txt, ini))
+            alturas.append(len(_linhas(d, txt, fonte, 760 - 80)) * int(fonte.size * 1.2) + 70 + 26)
+    y0 = topo + 280
+    sobra = sum(alturas) - (Y_LEGENDA - 60 - y0)
+    y = y0 - max(0, sobra)  # rola a conversa para cima quando enche
+    for (k, vend, txt, ini), alt in zip(visiveis, alturas):
+        if t < ini:  # "digitando" antes da resposta do vendedor
+            x = W - MARGEM - 200
+            if y > y0 - 100:
+                d.rounded_rectangle((x, y, W - MARGEM, y + 96), radius=40, fill=(*e.dest, 230))
+                for j in range(3):
+                    a = 0.5 + 0.5 * math.sin(t * 9 - j)
+                    d.ellipse((x + 50 + j * 40, y + 38, x + 70 + j * 40, y + 58), fill=(*e.escuro, int(120 + 135 * a)))
+            y += 96 + 26
+            continue
+        if y + alt > y0 - 40:
+            cor = (*e.dest, 245) if vend else (255, 255, 255, 240)
+            _balao(d, MARGEM, y, 780, txt, fonte, cor, e.escuro, vend, _prog(t, ini, 0.35))
+            if vend and t > ini + 0.4:
+                _tique(d, W - MARGEM - 62, y + alt - 60, (*e.sec, 255), 0.8, 5)
+                _tique(d, W - MARGEM - 44, y + alt - 60, (*e.sec, 255), 0.8, 5)
+        y += alt
+
+
+def cena_ligacao(img, d, e, c, t):
+    cx, cy = W // 2, 640
+    for k in range(3):  # ondas saindo do avatar
+        fase = (t * 0.9 + k / 3) % 1
+        r = 170 + 230 * fase
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(*e.txt, int(120 * (1 - fase))), width=6)
+    s = mola(_prog(t, 0.0, 0.5))
+    r = 170 * max(0.05, s)
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(*e.sec, 255))
+    ini = limpar(c.get("rotulo") or "Cliente")[:1].upper()
+    fi = _fonte(150, "Black")
+    d.text((cx - d.textlength(ini, font=fi) / 2, cy - 105), ini, font=fi, fill=e.txt)
+    nome = limpar(c.get("rotulo") or "Cliente")
+    _texto_centro(d, nome, _fonte(60, "ExtraBold"), cy + 230, e.txt)
+    seg = int(max(0, t - 0.6))
+    _texto_centro(d, "chamando..." if t < 0.6 else f"00:{seg:02d}", _fonte(40, "Medium"), cy + 310, e.txt, alfa=200)
+    if t > 0.6:  # onda de voz
+        base = cy + 420
+        for k in range(24):
+            a = abs(math.sin(t * 7 + k * 0.7)) * (0.4 + 0.6 * abs(math.sin(k * 1.3 + t * 2)))
+            hgt = 12 + 70 * a
+            x = MARGEM + 40 + k * ((W - 2 * MARGEM - 80) / 23)
+            d.rounded_rectangle((x - 7, base - hgt / 2, x + 7, base + hgt / 2), radius=7, fill=(*e.dest, 230))
+    p = sai(_prog(t, 0.9, 0.5))
+    y = _texto_centro(d, f"“{limpar(c.get('titulo', ''))}”" if c.get("titulo") else "", _fonte(60, "Black"),
+                      cy + 520 + int(30 * (1 - p)), e.txt, alfa=255 * p)
+    if c.get("texto") and y < Y_LEGENDA - 120:
+        _legenda(d, e, c["texto"], t, 1.4, y + 20)
+
+
+def cena_quiz(img, d, e, c, t):
+    y = _titulo_topo(d, e, c, t, 360) + 50
+    opcoes = [i for i in (c.get("itens") or []) if i][:4]
+    certo = (c.get("rotulo") or "A").strip().upper()[:1]
+    idx_certo = max(0, min(len(opcoes) - 1, ord(certo) - ord("A"))) if opcoes else 0
+    dur = c.get("_dur", 6)
+    inicio_conta = 0.5 + 0.3 * len(opcoes)
+    revela = min(max(inicio_conta + 1.5, dur - 1.6), inicio_conta + 3.0)
+    fonte = _fonte(50, "Bold")
+    for k, op in enumerate(opcoes):
+        p = sai(_prog(t, 0.4 + 0.3 * k, 0.4))
+        if p <= 0:
+            continue
+        letra = chr(ord("A") + k)
+        texto = op.split(")", 1)[1].strip() if op[:2].upper() == f"{letra})" else op
+        alt = max(140, _caixa_texto(d, texto, fonte, W - 2 * MARGEM - 250) + 56)
+        rv = _prog(t, revela, 0.35)
+        if rv > 0 and k == idx_certo:
+            fundo = (40, 190, 110, 255)
+        elif rv > 0:
+            fundo = (*e.txt, int(28 - 14 * rv))
+        else:
+            fundo = (*e.txt, 34)
+        x0 = MARGEM + int(100 * (1 - p))
+        esc = 1 + (0.04 * math.sin(rv * math.pi) if k == idx_certo else 0)
+        d.rounded_rectangle((x0 - 10 * (esc - 1) * 50, y, W - MARGEM + 10 * (esc - 1) * 50, y + alt), radius=34,
+                            fill=fundo)
+        d.ellipse((x0 + 26, y + alt / 2 - 42, x0 + 110, y + alt / 2 + 42), fill=(*e.dest, 255))
+        fl = _fonte(48, "Black")
+        d.text((x0 + 68 - d.textlength(letra, font=fl) / 2, y + alt / 2 - 30), letra, font=fl, fill=e.escuro)
+        ty = y + (alt - _caixa_texto(d, texto, fonte, W - 2 * MARGEM - 250)) / 2
+        alfa = 255 if rv <= 0 or k == idx_certo else int(255 - 150 * rv)
+        for ln in _linhas(d, texto, fonte, W - 2 * MARGEM - 250):
+            d.text((x0 + 140, ty), ln, font=fonte, fill=(*e.txt, alfa))
+            ty += int(fonte.size * 1.15)
+        if rv > 0.5 and k == idx_certo:
+            _tique(d, W - MARGEM - 70, y + alt / 2, (255, 255, 255), 1.6, 10)
+        y += alt + 24
+    # contagem 3-2-1 até revelar
+    if inicio_conta <= t < revela:
+        resta = revela - t
+        n = int(math.ceil(resta / ((revela - inicio_conta) / 3)))
+        cx, cy = W // 2, min(y + 150, Y_LEGENDA - 150)
+        frac = _lim(resta / (revela - inicio_conta))
+        d.ellipse((cx - 90, cy - 90, cx + 90, cy + 90), outline=(*e.txt, 60), width=14)
+        d.arc((cx - 90, cy - 90, cx + 90, cy + 90), -90, -90 + 360 * frac, fill=e.dest, width=14)
+        fn = _fonte(96, "Black")
+        d.text((cx - d.textlength(str(n), font=fn) / 2, cy - 62), str(max(1, n)), font=fn, fill=e.txt)
+    elif t < inicio_conta and opcoes:
+        _texto_centro(d, "Comenta sua resposta!", _fonte(40, "ExtraBold"), min(y + 60, Y_LEGENDA - 100), e.dest,
+                      alfa=255 * _prog(t, 0.4 + 0.3 * len(opcoes), 0.3))
+
+
+def _barras(c) -> list[tuple[str, float, str]]:
+    out = []
+    for it in (c.get("itens") or [])[:5]:
+        rot, _, val = it.rpartition(":")
+        pre, v, suf, dec = _valor_numero(val if rot else it)
+        out.append(((rot or it).strip(), v, suf.strip()))
+    return out
+
+
+def cena_grafico(img, d, e, c, t):
+    y = _titulo_topo(d, e, c, t, 400) + 80
+    barras = _barras(c)
+    if not barras:
+        return cena_frase(img, d, e, c, t)
+    maior = max(v for _, v, _ in barras) or 1
+    larg = W - 2 * MARGEM
+    fonte_r, fonte_v = _fonte(44, "Bold"), _fonte(54, "Black")
+    for k, (rot, v, suf) in enumerate(barras):
+        p = _prog(t, 0.5 + 0.35 * k, 0.9)
+        if p <= 0:
+            continue
+        d.text((MARGEM, y), limpar(rot), font=fonte_r, fill=(*e.txt, int(255 * _lim(p * 3))))
+        y += 62
+        cheio = larg * 0.78 * (v / maior) * sai(p)
+        cor = e.dest if v == maior else (*e.txt[:3],)
+        d.rounded_rectangle((MARGEM, y, MARGEM + larg * 0.78, y + 64), radius=32, fill=(*e.txt, 30))
+        if cheio > 20:
+            d.rounded_rectangle((MARGEM, y, MARGEM + cheio, y + 64), radius=32, fill=(*cor, 245))
+        val = f"{_fmt(v * sai(p), 0 if v == int(v) else 1)}{suf}"
+        d.text((MARGEM + cheio + 24, y + 2), val, font=fonte_v, fill=e.txt)
+        y += 64 + 46
+    _legenda(d, e, c.get("texto", ""), t, 0.8 + 0.35 * len(barras), min(y + 20, Y_LEGENDA - 140))
+
+
+def cena_fluxo(img, d, e, c, t):
+    """Etapas ligadas por uma linha; um pulso de luz (o sinal) corre de uma para a outra e cada uma acende."""
+    y0 = _titulo_topo(d, e, c, t, 330) + 50
+    nos = []
+    for it in [i for i in (c.get("itens") or []) if i][:5]:
+        nome, _, desc = it.partition(":")
+        nos.append((limpar(nome.strip()), limpar(desc.strip())))
+    if not nos:
+        return cena_frase(img, d, e, c, t)
+    n = len(nos)
+    espaco = (Y_LEGENDA - 80 - y0) / n
+    alt = min(190, espaco - 40)
+    dur = c.get("_dur", 6)
+    passo = max(0.6, (dur - 1.2) / n)
+    xl = MARGEM + 70  # eixo da linha
+    centros = [y0 + k * espaco + alt / 2 for k in range(n)]
+    # linha de fundo e linha "acesa" até onde o sinal chegou
+    if n > 1:
+        d.line([(xl, centros[0]), (xl, centros[-1])], fill=(*e.txt, 50), width=10)
+        prog = _lim((t - 0.5) / (passo * (n - 1))) if n > 1 else 1
+        ya = centros[0] + (centros[-1] - centros[0]) * prog
+        d.line([(xl, centros[0]), (xl, ya)], fill=(*e.dest, 255), width=10)
+        for k in range(3):  # pulsos correndo
+            f = ((t * 0.8 + k / 3) % 1)
+            yp = centros[0] + (ya - centros[0]) * f
+            d.ellipse((xl - 14, yp - 14, xl + 14, yp + 14), fill=(255, 255, 255, int(220 * (1 - f * 0.6))))
+    fn, fd = _fonte(54, "Black"), _fonte(38, "Medium")
+    for k, (nome, desc) in enumerate(nos):
+        ini = 0.3 + passo * k
+        p = sai(_prog(t, ini, 0.45))
+        if p <= 0:
+            continue
+        cy = centros[k]
+        aceso = t >= 0.5 + passo * k
+        s = mola(_prog(t, ini, 0.4))
+        r = 46 * s
+        d.ellipse((xl - r, cy - r, xl + r, cy + r), fill=(*(e.dest if aceso else e.sec), 255))
+        fnum = _fonte(44, "Black")
+        num = str(k + 1)
+        if s > 0.5:
+            d.text((xl - d.textlength(num, font=fnum) / 2, cy - 30), num, font=fnum, fill=e.escuro)
+        x0 = xl + 90 + int(80 * (1 - p))
+        d.rounded_rectangle((x0, cy - alt / 2, W - MARGEM, cy + alt / 2), radius=32,
+                            fill=(*e.txt, int((48 if aceso else 26) * p)))
+        largura = W - MARGEM - x0 - 50
+        linhas_d = _linhas(d, desc, fd, largura)[:2] if desc else []
+        bloco = fn.size * 1.1 + len(linhas_d) * fd.size * 1.2
+        ty = cy - bloco / 2
+        d.text((x0 + 30, ty), nome, font=fn, fill=(*(e.dest if aceso else e.txt), int(255 * p)))
+        ty += fn.size * 1.1
+        for ln in linhas_d:
+            d.text((x0 + 30, ty), ln, font=fd, fill=(*e.txt, int(225 * p)))
+            ty += fd.size * 1.2
+
+
+# ----------------------------------------------------------------------
+# cartoon: a internet dentro de casa
+# ----------------------------------------------------------------------
+def _aparelho(d, e, tipo, x, y, ok, p):
+    """Desenha celular/TV/notebook com o sinalzinho de conectado (ok=True) ou sem sinal."""
+    if p <= 0:
+        return
+    s = mola(p)
+    esc = (40, 44, 56)
+    if tipo == "tv":
+        w, h = 230 * s, 140 * s
+        d.rounded_rectangle((x - w / 2, y - h / 2, x + w / 2, y + h / 2), radius=12, fill=esc)
+        d.rounded_rectangle((x - w / 2 + 12, y - h / 2 + 12, x + w / 2 - 12, y + h / 2 - 12), radius=6,
+                            fill=(*(e.sec if ok else (70, 70, 80)), 255))
+        d.rectangle((x - 30, y + h / 2, x + 30, y + h / 2 + 30), fill=esc)
+    elif tipo == "notebook":
+        w, h = 200 * s, 120 * s
+        d.rounded_rectangle((x - w / 2, y - h, x + w / 2, y), radius=10, fill=esc)
+        d.rounded_rectangle((x - w / 2 + 10, y - h + 10, x + w / 2 - 10, y - 8), radius=4,
+                            fill=(*(e.sec if ok else (70, 70, 80)), 255))
+        d.rounded_rectangle((x - w / 2 - 30, y, x + w / 2 + 30, y + 18), radius=8, fill=(90, 96, 110))
+    else:  # celular
+        w, h = 80 * s, 150 * s
+        d.rounded_rectangle((x - w / 2, y - h / 2, x + w / 2, y + h / 2), radius=16, fill=esc)
+        d.rounded_rectangle((x - w / 2 + 7, y - h / 2 + 14, x + w / 2 - 7, y + h / 2 - 14), radius=8,
+                            fill=(*(e.sec if ok else (70, 70, 80)), 255))
+    # selo de sinal
+    bx, by = x + 70 * s, y - 95 * s
+    cor = (40, 190, 110) if ok else (220, 60, 70)
+    d.ellipse((bx - 30, by - 30, bx + 30, by + 30), fill=(*cor, 255))
+    if ok:
+        _tique(d, bx, by, (255, 255, 255), 1.0, 7)
+    else:
+        d.line([(bx - 12, by - 12), (bx + 12, by + 12)], fill=(255, 255, 255), width=7)
+        d.line([(bx - 12, by + 12), (bx + 12, by - 12)], fill=(255, 255, 255), width=7)
+
+
+def _rotulo_peca(d, e, texto, x, y, p):
+    if p <= 0:
+        return
+    f = _fonte(32, "Black")
+    tw = d.textlength(texto, font=f)
+    d.rounded_rectangle((x - tw / 2 - 16, y - 4, x + tw / 2 + 16, y + 42), radius=20,
+                        fill=(*e.escuro, int(230 * p)))
+    d.text((x - tw / 2, y), texto, font=f, fill=(*e.dest, int(255 * p)))
+
+
+def cena_casa(img, d, e, c, t):
+    modo = (c.get("rotulo") or "caminho").strip().lower()
+    modo = {"2.4x5": "frequencias", "frequência": "frequencias", "frequencia": "frequencias"}.get(modo, modo)
+    if c.get("titulo"):
+        _texto_centro(d, c["titulo"], _fonte(60, "Black"), 250, e.txt, alfa=255 * sai(_prog(t, 0, 0.4)))
+    # casa
+    x0, x1, yt, yb = 170, W - 70, 760, Y_LEGENDA - 90
+    pc = sai(_prog(t, 0.0, 0.5))
+    parede = (246, 240, 228)
+    d.polygon([(x0 - 40, yt), ((x0 + x1) / 2, yt - 250 * pc), (x1 + 40, yt)], fill=(*e.pri, 255))  # telhado
+    d.rectangle((x0, yt, x1, yb), fill=(*parede, 255))
+    d.rectangle((x0, yb - 26, x1, yb), fill=(196, 160, 120))  # chão
+    d.rectangle(((x0 + x1) / 2 - 8, yt, (x0 + x1) / 2 + 8, yb - 260), fill=(214, 206, 192))  # parede do meio
+    # poste e fibra
+    px = 70
+    d.rectangle((px - 12, 560, px + 12, yb), fill=(120, 110, 100))
+    d.rectangle((px - 50, 570, px + 50, 590), fill=(120, 110, 100))
+    onu = (x0 + 90, yb - 170)
+    pontos = [(px, 580), (x0 - 10, 680), (x0 + 30, 800), onu]
+    pf = _prog(t, 0.3, 0.8)
+    d.line(pontos, fill=(30, 30, 30), width=8, joint="curve")
+    for k in range(3):  # luz correndo na fibra
+        f = (t * 0.9 + k / 3) % 1
+        seg = f * (len(pontos) - 1)
+        i = min(int(seg), len(pontos) - 2)
+        fr = seg - i
+        lx = pontos[i][0] + (pontos[i + 1][0] - pontos[i][0]) * fr
+        ly = pontos[i][1] + (pontos[i + 1][1] - pontos[i][1]) * fr
+        if pf > 0:
+            d.ellipse((lx - 12, ly - 12, lx + 12, ly + 12), fill=(*e.dest, int(255 * pf)))
+    _rotulo_peca(d, e, "FIBRA", px + 60, 600, pf)
+    # ONU (caixinha com luzes)
+    po = mola(_prog(t, 0.7, 0.4))
+    if po > 0:
+        d.rounded_rectangle((onu[0] - 60, onu[1] - 40, onu[0] + 60, onu[1] + 40), radius=12, fill=(250, 250, 250),
+                            outline=(160, 160, 170), width=4)
+        for k in range(4):
+            aceso = int(t * 4 + k) % 3 != 0
+            d.ellipse((onu[0] - 42 + k * 26, onu[1] - 8, onu[0] - 28 + k * 26, onu[1] + 6),
+                      fill=(40, 200, 110) if aceso else (120, 130, 120))
+        _rotulo_peca(d, e, "ONU", onu[0], onu[1] + 52, po)
+    # roteador: posição depende do modo
+    if modo == "ruim":
+        rt = (x0 + 110, yb - 330)  # escondido no armário do canto
+        alcance = 300
+    else:
+        rt = ((x0 + x1) / 2, yt + 170)  # no alto e no meio da casa
+        alcance = 640
+    pr = mola(_prog(t, 1.0, 0.4))
+    d.line([onu, (onu[0], rt[1] + 40), (rt[0], rt[1] + 40)] if modo != "ruim" else [onu, rt],
+           fill=(90, 90, 100), width=6)
+    if modo == "ruim":  # armário na frente do roteador
+        d.rectangle((x0 + 20, yb - 420, x0 + 210, yb - 220), fill=(150, 105, 70))
+        d.rectangle((x0 + 30, yb - 410, x0 + 200, yb - 230), outline=(120, 80, 50), width=6)
+    if pr > 0:
+        d.rounded_rectangle((rt[0] - 80, rt[1], rt[0] + 80, rt[1] + 50), radius=14, fill=(35, 38, 48))
+        for dx in (-50, 50):
+            d.line([(rt[0] + dx, rt[1]), (rt[0] + dx * 1.3, rt[1] - 70 * pr)], fill=(35, 38, 48), width=10)
+        for k in range(3):
+            d.ellipse((rt[0] - 40 + k * 30, rt[1] + 20, rt[0] - 28 + k * 30, rt[1] + 32),
+                      fill=(80, 220, 255) if int(t * 5 + k) % 2 else (60, 90, 110))
+        _rotulo_peca(d, e, "ROTEADOR", rt[0] if modo != "ruim" else x0 + 115, rt[1] - 130 if modo != "ruim" else yb - 480, pr)
+    # ondas de Wi-Fi
+    if t > 1.3:
+        faixas = [(alcance, e.sec, 1.0)]
+        if modo == "frequencias":
+            faixas = [(700, e.sec, 0.7), (380, e.dest, 1.4)]  # 2.4 GHz vai longe; 5 GHz mais rápido e mais curto
+        for raio, cor, vel in faixas:
+            for k in range(3):
+                f = ((t - 1.3) * 0.55 * vel + k / 3) % 1
+                r = 40 + raio * f
+                d.arc((rt[0] - r, rt[1] + 25 - r, rt[0] + r, rt[1] + 25 + r), 200, 340,
+                      fill=(*cor, int(230 * (1 - f))), width=10)
+                d.arc((rt[0] - r, rt[1] + 25 - r, rt[0] + r, rt[1] + 25 + r), 20, 160,
+                      fill=(*cor, int(150 * (1 - f))), width=8)
+        if modo == "frequencias":
+            fl = _fonte(36, "Black")
+            for k, (txt, cor) in enumerate((("2.4 GHz: vai mais longe", e.sec), ("5 GHz: mais rápido, mais perto", e.dest))):
+                tw = d.textlength(txt, font=fl)
+                yy = 340 + k * 56
+                d.rounded_rectangle(((W - tw) / 2 - 18, yy - 6, (W + tw) / 2 + 18, yy + 46), radius=22,
+                                    fill=(*e.escuro, 220))
+                d.text(((W - tw) / 2, yy), txt, font=fl, fill=cor)
+    # aparelhos (conectam quando a onda chega)
+    aparelhos = [("celular", x1 - 120, yt + 200), ("tv", x1 - 170, yb - 230), ("notebook", (x0 + x1) / 2 + 40,
+                                                                                   yb - 40)]
+    for k, (tipo, ax, ay) in enumerate(aparelhos):
+        dist = math.hypot(ax - rt[0], ay - rt[1])
+        ok = dist < alcance + (0 if modo != "frequencias" else 60)
+        chega = 1.3 + dist / 600
+        _aparelho(d, e, tipo, ax, ay, ok and t > chega, _prog(t, 0.6 + 0.2 * k, 0.4))
+
+
+# ----------------------------------------------------------------------
+# personagens 2D
+# ----------------------------------------------------------------------
+EMOCOES = ("neutro", "bravo", "feliz", "pensativo", "triste", "surpreso")
+PELES = [(241, 194, 160), (198, 134, 96), (141, 85, 54), (224, 172, 130)]
+CABELOS = [(40, 28, 22), (90, 56, 30), (20, 20, 20), (150, 100, 50)]
+
+
+def _falas_personagens(c) -> list[tuple[bool, str, str]]:
+    """itens 'C(bravo): ...' / 'V: ...' / 'V(feliz): ...' -> (é_vendedor, emoção, texto)."""
+    import re as _re
+    out = []
+    for k, it in enumerate(i for i in (c.get("itens") or []) if i):
+        m = _re.match(r"\s*(C|V|CLIENTE|VENDEDOR)\s*(?:\(([^)]*)\))?\s*:\s*(.+)", it, _re.IGNORECASE)
+        if m:
+            vend = m.group(1).upper().startswith("V")
+            emo = (m.group(2) or "").strip().lower()
+            out.append((vend, emo if emo in EMOCOES else ("neutro" if vend else ""), m.group(3).strip()))
+        else:
+            out.append((k % 2 == 1, "", it.strip()))
+    return out[:6]
+
+
+def _personagem(d, e, cx, base, emo, falando, t, vendedor, semente):
+    """Desenha um personagem 2D simples (busto) virado para o centro."""
+    rnd = random.Random(semente)
+    pele, cabelo = rnd.choice(PELES), rnd.choice(CABELOS)
+    camisa = e.dest if vendedor else _mistura(e.sec, (255, 255, 255), 0.25)
+    tremor = int(6 * math.sin(t * 40)) if emo == "bravo" else 0
+    respira = 4 * math.sin(t * 2.4 + semente)
+    cx = cx + tremor
+    # corpo
+    d.rounded_rectangle((cx - 170, base - 230 + respira, cx + 170, base + 120), radius=110, fill=(*camisa, 255))
+    d.polygon([(cx - 40, base - 225 + respira), (cx + 40, base - 225 + respira), (cx, base - 160 + respira)],
+              fill=(*pele, 255))  # gola em V
+    # pescoço e cabeça
+    d.rectangle((cx - 34, base - 270, cx + 34, base - 215), fill=(*pele, 255))
+    hy = base - 390 + respira * 0.5
+    r = 120
+    rosto = _mistura(pele, (230, 60, 50), 0.35 + 0.15 * math.sin(t * 8)) if emo == "bravo" else pele
+    d.ellipse((cx - r, hy - r, cx + r, hy + r), fill=(*rosto, 255))
+    # cabelo
+    if semente % 2:
+        d.chord((cx - r - 6, hy - r - 14, cx + r + 6, hy + r - 110), 180, 360, fill=(*cabelo, 255))
+    else:
+        d.chord((cx - r - 4, hy - r - 10, cx + r + 4, hy + r - 120), 170, 370, fill=(*cabelo, 255))
+        d.ellipse((cx - r - 10, hy - 60, cx - r + 34, hy + 50), fill=(*cabelo, 255))
+        d.ellipse((cx + r - 34, hy - 60, cx + r + 10, hy + 50), fill=(*cabelo, 255))
+    # fone de atendimento (vendedor)
+    if vendedor:
+        d.arc((cx - r - 14, hy - r - 14, cx + r + 14, hy + r), 190, 350, fill=(*e.escuro, 255), width=14)
+        d.rounded_rectangle((cx - r - 26, hy - 20, cx - r + 6, hy + 50), radius=12, fill=(*e.escuro, 255))
+        d.line([(cx - r - 10, hy + 40), (cx - 40, hy + 85)], fill=(*e.escuro, 255), width=8)
+        d.ellipse((cx - 52, hy + 75, cx - 30, hy + 97), fill=(*e.escuro, 255))
+    # olhos (piscam)
+    pisca = (t * 1.0 + semente * 0.37) % 3.2 < 0.12
+    ey = hy - 10
+    for dx in (-44, 44):
+        if pisca:
+            d.line([(cx + dx - 14, ey), (cx + dx + 14, ey)], fill=(30, 30, 30), width=6)
+        elif emo == "feliz":
+            d.arc((cx + dx - 16, ey - 10, cx + dx + 16, ey + 18), 200, 340, fill=(30, 30, 30), width=7)
+        else:
+            rr = 17 if emo == "surpreso" else 13
+            d.ellipse((cx + dx - rr, ey - rr, cx + dx + rr, ey + rr), fill=(30, 30, 30))
+            d.ellipse((cx + dx - 4, ey - 8, cx + dx + 3, ey - 1), fill=(255, 255, 255))
+    # sobrancelhas
+    by = ey - 38
+    for lado in (-1, 1):
+        x1, x2 = cx + lado * 22, cx + lado * 66
+        if emo == "bravo":
+            d.line([(x1, by + 12), (x2, by - 8)], fill=(*cabelo, 255), width=11)
+        elif emo in ("triste", "pensativo"):
+            d.line([(x1, by - 8), (x2, by + 8)], fill=(*cabelo, 255), width=9)
+        elif emo == "surpreso":
+            d.arc((min(x1, x2), by - 24, max(x1, x2), by + 4), 200, 340, fill=(*cabelo, 255), width=9)
+        else:
+            d.line([(x1, by), (x2, by - 2)], fill=(*cabelo, 255), width=9)
+    # boca (abre e fecha quando fala)
+    my = hy + 52
+    abre = (0.5 + 0.5 * math.sin(t * 22)) if falando else 0
+    if falando and abre > 0.15:
+        h = 10 + 26 * abre
+        d.ellipse((cx - 26, my - h / 2, cx + 26, my + h / 2), fill=(110, 30, 40))
+    elif emo == "feliz":
+        d.chord((cx - 42, my - 30, cx + 42, my + 26), 0, 180, fill=(110, 30, 40))
+    elif emo in ("bravo", "triste"):
+        d.arc((cx - 36, my, cx + 36, my + 40), 200, 340, fill=(90, 30, 30), width=8)
+    elif emo == "surpreso":
+        d.ellipse((cx - 16, my - 14, cx + 16, my + 18), fill=(110, 30, 40))
+    else:
+        d.line([(cx - 28, my + 6), (cx + 28, my + 6)], fill=(90, 30, 30), width=7)
+    if emo == "feliz":  # bochechas
+        d.ellipse((cx - 92, hy + 18, cx - 56, hy + 44), fill=(240, 120, 120, 120))
+        d.ellipse((cx + 56, hy + 18, cx + 92, hy + 44), fill=(240, 120, 120, 120))
+    if emo == "bravo":  # fumacinha de raiva
+        for k in range(2):
+            f = (t * 1.2 + k * 0.5) % 1
+            sx = cx + (-1 if k else 1) * (r + 10)
+            sy = hy - r - 20 - 90 * f
+            rr = 18 + 22 * f
+            d.ellipse((sx - rr, sy - rr, sx + rr, sy + rr), fill=(255, 255, 255, int(160 * (1 - f))))
+    if emo == "pensativo":
+        for k, rr in enumerate((10, 16, 24)):
+            d.ellipse((cx + r + 10 + k * 30 - rr, hy - r - k * 34 - rr, cx + r + 10 + k * 30 + rr,
+                       hy - r - k * 34 + rr), fill=(255, 255, 255, 200))
+    # rótulo
+    rot = "VENDEDOR" if vendedor else "CLIENTE"
+    fr = _fonte(30, "Black")
+    tw = d.textlength(rot, font=fr)
+    d.rounded_rectangle((cx - tw / 2 - 20, base + 20, cx + tw / 2 + 20, base + 70), radius=22,
+                        fill=(*(e.dest if vendedor else e.txt), 235))
+    d.text((cx - tw / 2, base + 26), rot, font=fr, fill=e.escuro)
+
+
+def cena_personagens(img, d, e, c, t):
+    falas = _falas_personagens(c)
+    if not falas:
+        return cena_frase(img, d, e, c, t)
+    dur = c.get("_dur", 6)
+    n = len(falas)
+    passo = max(1.0, (dur - 0.6) / n)
+    atual = min(n - 1, int(max(0, t - 0.3) / passo))
+    # emoção de cada um = a última que ele mostrou até agora
+    emo_c, emo_v = "neutro", "neutro"
+    for k in range(atual + 1):
+        vend, emo, _ = falas[k]
+        if vend:
+            emo_v = emo or emo_v
+        else:
+            emo_c = emo or emo_c
+    vend_fala, _, texto = falas[atual]
+    base = Y_LEGENDA - 140
+    xc, xv = 290, W - 290
+    _personagem(d, e, xc, base, emo_c, not vend_fala and t > 0.3, t, False, 3)
+    _personagem(d, e, xv, base, emo_v, vend_fala and t > 0.3, t, True, 6)
+    if c.get("titulo"):
+        p = sai(_prog(t, 0.0, 0.4))
+        _texto_centro(d, c["titulo"], _fonte(56, "Black"), 250, e.txt, alfa=255 * p)
+    # balão de quem fala, com rabinho apontando para a pessoa
+    ini = 0.3 + passo * atual
+    p = _prog(t, ini, 0.35)
+    if p > 0:
+        fonte = _fonte(52, "Bold")
+        largura = 820
+        linhas = _linhas(d, texto, fonte, largura - 80)[:4]
+        alt = len(linhas) * int(fonte.size * 1.2) + 70
+        y = base - 560 - alt
+        cor = (*e.dest, 250) if vend_fala else (255, 255, 255, 245)
+        _balao(d, MARGEM, y, largura, texto, fonte, cor, e.escuro, vend_fala, p)
+        if p > 0.5:
+            px = xv if vend_fala else xc
+            d.polygon([(px - 30, y + alt - 4), (px + 30, y + alt - 4), (px + (-40 if vend_fala else 40), y + alt + 50)],
+                      fill=cor)
+
+
+# ----------------------------------------------------------------------
+# legenda dinâmica (a fala do locutor, palavra por palavra)
+# ----------------------------------------------------------------------
+def tempos_palavras(fala: str, inicio: float, duracao: float) -> list[tuple[str, float, float]]:
+    """Distribui as palavras da fala no tempo da voz (palavra maior = mais tempo)."""
+    import re as _re
+    texto = _re.sub(r"\bÉ dez\b", "E10", fala or "", flags=_re.IGNORECASE)
+    palavras = [p for p in texto.split() if p]
+    if not palavras or duracao <= 0:
+        return []
+    pesos = [len(p) + 3 for p in palavras]
+    total, t, out = sum(pesos), inicio, []
+    for p, w in zip(palavras, pesos):
+        dt = duracao * 0.97 * w / total
+        out.append((p, t, t + dt))
+        t += dt
+    return out
+
+
+def _grupos(palavras: list, max_chars: int = 18) -> list[list[int]]:
+    grupos, atual, n = [], [], 0
+    for i, (p, _, _) in enumerate(palavras):
+        if atual and (n + len(p) > max_chars or len(atual) >= 3 or palavras[i - 1][0][-1:] in ".!?,"):
+            grupos.append(atual)
+            atual, n = [], 0
+        atual.append(i)
+        n += len(p) + 1
+    if atual:
+        grupos.append(atual)
+    return grupos
+
+
+def legenda_falada(d, e: Estilo, palavras: list, t: float) -> None:
+    if not palavras or t < palavras[0][1] - 0.05 or t > palavras[-1][2] + 0.3:
+        return
+    atual = max((i for i, (_, ini, _) in enumerate(palavras) if ini <= t), default=0)
+    grupo = next((g for g in _grupos(palavras) if atual in g), [])
+    if not grupo:
+        return
+    fonte = _fonte(70, "Black")
+    textos = [limpar(palavras[i][0]).upper() for i in grupo]
+    larguras = [d.textlength(x, font=fonte) for x in textos]
+    esp = d.textlength(" ", font=fonte)
+    total = sum(larguras) + esp * (len(textos) - 1)
+    if total > W - 2 * MARGEM:  # palavra enorme: diminui
+        fonte = _fonte(int(70 * (W - 2 * MARGEM) / total), "Black")
+        larguras = [d.textlength(x, font=fonte) for x in textos]
+        esp = d.textlength(" ", font=fonte)
+        total = sum(larguras) + esp * (len(textos) - 1)
+    x = (W - total) / 2
+    y = Y_LEGENDA
+    d.rounded_rectangle((x - 36, y - 22, x + total + 36, y + fonte.size + 30), radius=30, fill=(0, 0, 0, 150))
+    for i, txt, lw in zip(grupo, textos, larguras):
+        ativa = i == atual
+        pop = mola(_prog(t, palavras[i][1], 0.18)) if ativa else 1
+        dy = int(10 * (1 - pop))
+        if ativa:
+            d.rounded_rectangle((x - 10, y - 8 + dy, x + lw + 10, y + fonte.size + 14 + dy), radius=16,
+                                fill=(*e.dest, 255))
+        d.text((x, y + dy), txt, font=fonte, fill=e.escuro if ativa else (255, 255, 255))
+        x += lw + esp
+
+
 CENAS = {"gancho": cena_gancho, "numero": cena_numero, "lista": cena_lista, "etapas": cena_etapas,
          "objecao": cena_objecao, "comparacao": cena_comparacao, "historia": cena_historia, "frase": cena_frase,
-         "cta": cena_cta}
+         "cta": cena_cta, "chat": cena_chat, "ligacao": cena_ligacao, "quiz": cena_quiz, "grafico": cena_grafico,
+         "fluxo": cena_fluxo, "personagens": cena_personagens, "casa": cena_casa}
 
 
 # ----------------------------------------------------------------------
 # render
 # ----------------------------------------------------------------------
+def _punch(img: Image.Image, t: float) -> Image.Image:
+    """Entrada da cena com zoom rápido (dá ritmo de edição)."""
+    if t >= 0.22:
+        return img
+    z = 1.0 + 0.07 * (1 - sai(t / 0.22))
+    fw, fh = int(W * z), int(H * z)
+    grande = img.resize((fw, fh), Image.BILINEAR)
+    return grande.crop(((fw - W) // 2, (fh - H) // 2, (fw - W) // 2 + W, (fh - H) // 2 + H))
+
+
 def renderizar_cena(cena: dict, duracao: float, destino: Path, inicio_global: float = 0.0, total: float = 0.0,
-                    foto: Path | None = None, semente: int = 0) -> Path:
-    """Gera o MP4 (sem áudio) de uma cena animada."""
+                    foto: Path | None = None, semente: int = 0, fala: str = "", voz_inicio: float = 0.0,
+                    voz_duracao: float = 0.0) -> Path:
+    """Gera o MP4 (sem áudio) de uma cena animada. Com 'fala', desenha a legenda dinâmica no tempo da voz."""
+    palavras = tempos_palavras(fala, voz_inicio, voz_duracao) if fala and voz_duracao else []
     e = Estilo()
     fundo = _fundo_vivo(e, semente)
     imagem_foto = None
@@ -478,8 +1099,9 @@ def renderizar_cena(cena: dict, duracao: float, destino: Path, inicio_global: fl
             t = f / FPS
             img, d = q.base(t, inicio_global + t, duracao)
             desenhar(img, d, e, c, t)
+            legenda_falada(d, e, palavras, t)
             img = q.acabamento(img, d, inicio_global + t, total or duracao)
-            proc.stdin.write(img.convert("RGB").tobytes())
+            proc.stdin.write(_punch(img, t).convert("RGB").tobytes())
     finally:
         proc.stdin.close()
         proc.wait()

@@ -5,7 +5,7 @@ import random
 
 from pydantic import BaseModel, Field
 
-from ..config import e_motion, marca, settings
+from ..config import e_motion, marca, reel_animado, settings
 from ..llm import gerar_estruturado
 from .base import contexto_marca, descricao_pilar
 from .estrategista import Pauta
@@ -24,14 +24,23 @@ class Slide(BaseModel):
                       "Sem emojis, sem hashtags. Escreva 'É dez' em vez de 'E10'.")
     # --- só para vídeos animados (motion) ---
     tipo_cena: str = Field(default="", description="SÓ PARA MOTION: gancho | numero | lista | etapas | objecao | "
-                           "comparacao | historia | frase | cta")
+                           "comparacao | historia | frase | cta | chat | ligacao | quiz | grafico | fluxo | personagens | casa")
     numero: str = Field(default="", description="SÓ cena 'numero': o número como aparece na tela (ex.: '73%', "
                         "'R$ 1.200', '3x', '5 segundos')")
-    itens: list[str] = Field(default_factory=list, description="SÓ cenas lista/etapas/comparacao. lista: 3 a 5 itens "
-                             "curtos (até 9 palavras). etapas: 'LETRA OU Nº: descrição curta' (ex.: 'S: Situação do "
-                             "cliente'). comparacao: exatamente 2 itens [jeito errado, jeito certo] (até 18 palavras)")
+    itens: list[str] = Field(default_factory=list, description="SÓ cenas lista/etapas/comparacao/chat/quiz/grafico. "
+                             "lista: 3 a 4 itens curtos (até 8 palavras). etapas: 'LETRA OU Nº: descrição curta' (ex.: "
+                             "'S: Situação do cliente'). comparacao: exatamente 2 itens [jeito errado, jeito certo] (até "
+                             "16 palavras). chat: 3 a 5 mensagens 'C: ...' (cliente) e 'V: ...' (vendedor), até 14 "
+                             "palavras cada. quiz: 3 alternativas 'A) ...', 'B) ...', 'C) ...' (até 9 palavras). "
+                             "grafico: 2 a 4 barras 'Rótulo: número' (ex.: 'Sem retorno: 8%'). fluxo: 3 a 5 etapas "
+                             "de um caminho 'Nome: explicação curta' (ex.: 'ONU: aparelho que recebe a fibra'). "
+                             "personagens: 2 a 4 falas 'C(emoção): ...' (cliente) e 'V(emoção): ...' (vendedor), até 14 "
+                             "palavras; emoção entre bravo, neutro, feliz, pensativo, triste, surpreso")
     rotulo: str = Field(default="", description="Etiqueta pequena opcional. historia: ex. 'Capítulo 1', "
-                        "'A virada'. comparacao: 'Errado|Certo' ou 'Antes|Depois'. objecao: vazio")
+                        "'A virada'. comparacao: 'Errado|Certo', 'Antes|Depois' ou 'Mito|Verdade'. casa: caminho, ruim, bom "
+                        "ou frequencias. chat e ligacao: "
+                        "nome do cliente (ex.: 'Dona Marta'). quiz: a letra da alternativa certa (A, B ou C). "
+                        "objecao: vazio")
     fonte_dado: str = Field(default="", description="SÓ cena 'numero': de onde vem o dado (ou 'exemplo ilustrativo')")
 
 
@@ -42,6 +51,9 @@ class Conteudo(BaseModel):
     hashtags: list[str]
     clima_musica: str = Field(default="", description="SÓ PARA REEL: clima da trilha, uma palavra entre: "
                               "animada, motivacional, corporativa, calma, tensa, divertida")
+    estrategia: str = Field(default="", description="SÓ PARA VÍDEO ANIMADO: em 1 ou 2 frases, o formato escolhido e "
+                            "por que ele tem chance de viralizar (gancho, gatilho de retenção, motivo para comentar, "
+                            "salvar ou compartilhar)")
 
 
 REGRAS_FORMATO = {
@@ -56,32 +68,91 @@ REGRAS_FORMATO = {
             "(tom de especialista em vendas falando com o time, energia alta, frases curtas). "
             "Cena 1 = gancho que prende nos 2 primeiros segundos. Última cena = chamada para ação. "
             "O vídeo inteiro deve ter entre 20 e 40 segundos de fala.",
-    "motion": "VÍDEO ANIMADO (motion graphics) de 7 a 10 cenas, 40 a 70 segundos de fala no total. É o conteúdo "
-              "mais caprichado da semana: didático, com ritmo, e que dá vontade de assistir até o fim e salvar.\n"
-              "Cada slide é uma cena; escolha 'tipo_cena' variando bastante (não repita o mesmo tipo seguido):\n"
-              "- gancho: titulo = frase curta e provocativa (até 8 palavras), texto = complemento curto. SEMPRE a 1ª cena.\n"
-              "- numero: estatística animada; preencha 'numero', titulo = o que o número significa (até 10 palavras), "
-              "texto = implicação curta, fonte_dado. Nunca invente estatística como se fosse real.\n"
-              "- lista: titulo + itens (3 a 5 dicas/perguntas curtas).\n"
-              "- etapas: titulo do método + itens no formato 'LETRA: descrição' (ex.: SPIN, funil, passo a passo).\n"
-              "- objecao: titulo = 'Quando o cliente diz...' ou similar; rotulo vazio; o campo 'texto' = resposta "
-              "ideal do vendedor (até 25 palavras); coloque a OBJEÇÃO do cliente em 'itens'[0].\n"
-              "- comparacao: titulo + itens [errado, certo] + rotulo 'Errado|Certo' ou 'Antes|Depois'.\n"
-              "- historia: cena de storytelling; titulo = o momento da história (até 10 palavras), texto = detalhe, "
-              "rotulo = capítulo; busca_imagem em inglês para a foto de fundo.\n"
-              "- frase: frase de impacto autoral (até 14 palavras).\n"
-              "- cta: SEMPRE a última cena; titulo = convite, texto = chamada da marca.\n"
-              "O campo 'fala' de cada cena é a locução (1 a 3 frases, até 35 palavras), em tom de especialista "
-              "conversando com o time: explica o que aparece na tela, sem ler a tela palavra por palavra. "
-              "Storytelling: conte como história (personagem, conflito, virada, lição). Termine com a lição prática.",
+    "motion": "VÍDEO ANIMADO (motion graphics 2D) para Reels e YouTube Shorts, feito para VIRALIZAR: de 6 a 9 cenas, "
+              "25 a 45 segundos de fala no total, ritmo rápido. Cada slide é uma cena; varie 'tipo_cena' (nunca o "
+              "mesmo tipo seguido):\n"
+              "- gancho: SEMPRE a 1ª cena. titulo = frase de até 7 palavras que para o dedo em 1 segundo (curiosidade, "
+              "polêmica, erro comum, promessa concreta, 'POV:'). texto = complemento curto ou vazio.\n"
+              "- chat: conversa de WhatsApp cliente x vendedor (itens 'C: ...'/'V: ...'; rotulo = nome do cliente). "
+              "Ótimo para mostrar a resposta certa a uma objeção ou um atendimento que vende.\n"
+              "- ligacao: cliente ligando; rotulo = nome, titulo = a frase que o cliente fala (até 10 palavras).\n"
+              "- quiz: pergunta no titulo + 3 alternativas em itens + rotulo = letra certa. Gera comentários; "
+              "a fala desafia: 'responde aí antes de eu revelar'.\n"
+              "- grafico: barras comparando números (itens 'Rótulo: número'); use só dado real com fonte, ou diga que "
+              "é exemplo ilustrativo no texto.\n"
+              "- personagens: ANIMAÇÃO 2D com cliente e vendedor desenhados conversando, com emoção que muda "
+              "(ex.: 'C(bravo): É a terceira vez que cai!', 'V(neutro): Você tem razão, vou resolver agora', "
+              "'C(feliz): Assim sim!'). Use para objeções, cliente bravo, retenção e atendimento; titulo curto opcional. "
+              "Pode usar 2 cenas 'personagens' no vídeo (a errada e a certa), desde que não fiquem seguidas.\n"
+              "- casa: CARTOON da casa em corte mostrando de verdade: poste, fibra com a luz correndo, ONU, "
+              "roteador soltando Wi-Fi e aparelhos conectando (✓) ou sem sinal (✕). rotulo = 'caminho' (como a "
+              "internet chega), 'ruim' (roteador escondido no armário: sinal não chega), 'bom' (roteador no alto e no "
+              "meio da casa) ou 'frequencias' (2.4 GHz vai longe x 5 GHz mais rápido e mais perto). titulo curto. "
+              "Ótimo para vídeos técnicos; use 'ruim' e depois 'bom' em cenas separadas.\n"
+              "- fluxo: caminho/diagrama animado com o sinal correndo (itens 'Nome: explicação curta', 3 a 5). "
+              "Perfeito para explicar a parte técnica: como a internet chega na casa, fibra -> ONU -> roteador.\n"
+              "- numero: estatística animada ('numero', titulo, texto, fonte_dado). Nunca invente estatística como real.\n"
+              "- lista: titulo + 3 a 4 itens curtos.\n"
+              "- etapas: método passo a passo, itens 'LETRA: descrição' (SPIN, funil, roteiro de atendimento).\n"
+              "- objecao: titulo 'Quando o cliente diz...', itens[0] = objeção, texto = resposta ideal (até 22 palavras).\n"
+              "- comparacao: itens [errado, certo] + rotulo 'Errado|Certo', 'Antes|Depois' ou 'Mito|Verdade'.\n"
+              "- historia: storytelling (titulo = o momento, texto = detalhe, rotulo = capítulo, busca_imagem em inglês).\n"
+              "- frase: frase de impacto autoral (até 12 palavras).\n"
+              "- cta: SEMPRE a última cena: titulo = convite, texto = chamada da marca.\n"
+              "REGRAS DE VIRALIZAÇÃO: o gancho entrega o motivo para ficar nos primeiros 2 segundos; abra um 'loop' "
+              "('a terceira é a que mais vende', 'no fim eu te mostro a resposta') e feche só no fim; cada cena traz "
+              "uma informação nova (sem enrolação); fale com o vendedor/gestor de provedor como um colega experiente; "
+              "termine com algo para salvar ou comentar. O campo 'fala' é a locução de cada cena: 1 ou 2 frases, até 22 "
+              "palavras, linguagem falada do Brasil, sem ler a tela palavra por palavra (a fala vira legenda dinâmica). "
+              "Preencha 'estrategia'.",
 }
 
 
+FORMATOS_VIRAIS = (
+    "POV (ex.: 'POV: o cliente pediu desconto e você...')", "3 erros que fazem o vendedor de internet perder a venda",
+    "conversa de WhatsApp: resposta errada x resposta que fecha", "quiz: o que você responderia?",
+    "mito x verdade de vendas de provedor", "antes x depois do treinamento (com números de exemplo)",
+    "simulação de ligação de cliente querendo cancelar (retenção)", "história real contada em 30 segundos",
+    "o hack de 10 segundos que aumenta a conversão", "reagindo a uma objeção clássica ('tá caro', 'vou pensar')",
+    "técnico simples para vendedor iniciante (como a internet chega na casa, roteador, Wi-Fi 5 GHz, mega x real)",
+)
+
+
+def _contexto_viral() -> str:
+    """Tendências achadas pelo Caçador + posts campeões da conta + o que já foi feito (para não repetir)."""
+    from .. import db
+    partes = []
+    try:
+        tend = db.listar_tendencias(8)
+    except Exception:  # noqa: BLE001
+        tend = []
+    if tend:
+        partes.append("O QUE ESTÁ VIRALIZANDO AGORA (achado pelo Caçador):\n" + "\n".join(
+            f"- {t.get('titulo', '')} [{t.get('plataforma', '')}] formato: {t.get('formato_viral', '') or '?'}; "
+            f"por que viralizou: {(t.get('por_que_viralizou') or '')[:160]}; ideia: {(t.get('ideia_e10') or '')[:120]}"
+            for t in tend))
+    try:
+        from .analista import campeoes
+        top = campeoes(5)
+    except Exception:  # noqa: BLE001
+        top = []
+    if top:
+        partes.append("POSTS DA PRÓPRIA CONTA QUE MAIS DERAM CERTO (repita o que funcionou):\n" + "\n".join(
+            f"- {(p.get('legenda') or '')[:140]} (pontos: {p.get('pontuacao', '?')})" for p in top))
+    try:
+        feitos = db.historico_titulos(25)
+    except Exception:  # noqa: BLE001
+        feitos = []
+    if feitos:
+        partes.append("JÁ FEITOS RECENTEMENTE (não repita tema nem gancho): " + " | ".join(feitos))
+    partes.append("FORMATOS QUE COSTUMAM VIRALIZAR NO NICHO: " + "; ".join(FORMATOS_VIRAIS))
+    return "\n\n".join(partes)
+
+
 def escrever(p: Pauta) -> Conteudo:
-    motion = e_motion(p.pilar)
+    motion = reel_animado(p.pilar, p.formato)
     if not settings().tem_ia:
-        return _demo_motion(p) if motion and p.formato == "reel" else _demo(p)
-    motion = motion and p.formato == "reel"
+        return _demo_motion(p) if motion else _demo(p)
     m = marca()
     sistema = (
         "Você é o Redator (copywriter) da E10 Educacional, especialista em conteúdo para Instagram "
@@ -107,9 +178,16 @@ def escrever(p: Pauta) -> Conteudo:
            if m.get("visual", {}).get("usar_fotos") or m.get("visual", {}).get("usar_videos") else "")
         + f"Chamada padrão da marca: {m.get('chamada_padrao', '')}"
     )
+    if motion:
+        sistema = sistema.replace("Você é o Redator (copywriter)", "Você é o Diretor de Vídeo e roteirista")
+        pedido = (
+            "Você DECIDE o melhor vídeo para viralizar hoje entre vendedores e gestores de provedores de internet: "
+            "o tema, o formato e o roteiro. O tipo de conteúdo e o tema abaixo são só ponto de partida: se uma "
+            "tendência ou um formato tiver mais chance de viralizar, use (sempre útil para quem vende internet/telecom "
+            "e alinhado à E10).\n\n" + _contexto_viral() + "\n\n" + pedido)
     # vídeos (roteiro + locução + música) ficam com o Claude; textos de posts com o Gemini (se ligado)
     tarefa = "motion" if motion else ("video" if p.formato == "reel" else "texto")
-    c = gerar_estruturado(sistema, pedido, Conteudo, tarefa=tarefa)
+    c = gerar_estruturado(sistema, pedido, Conteudo, tarefa=tarefa, esforco="high" if motion else "")
     if motion:
         c = ajustar_motion(c)
     return c

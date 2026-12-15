@@ -76,6 +76,7 @@ def test_diretor_configura_tudo_com_ia(monkeypatch):
 
 
 def test_post_com_foto_e_reel_com_videos_do_banco(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "config_motion", lambda: {**config.MOTION_PADRAO, "todos_reels": False})
     foto = tmp_path / "foto.jpg"
     Image.new("RGB", (1200, 1800), (120, 160, 200)).save(foto)
     video = tmp_path / "v.mp4"

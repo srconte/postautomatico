@@ -34,6 +34,8 @@
   certo x errado, histórias), com locução e música. Nos dias marcados ele <b>substitui o Reel</b> do mesmo horário.
   YouTube e TikTok postam esse mesmo vídeo.</p>
   <label class="switch"><input type="checkbox" id="motion_ativo"> Ligado</label>
+  <label class="switch"><input type="checkbox" id="motion_todos"> <b>Todos os Reels e Shorts animados</b>, com o Claude escolhendo tema, formato e roteiro pela tendência (recomendado)</label>
+  <label class="switch"><input type="checkbox" id="motion_legendas"> Legenda dinâmica (a fala aparece palavra por palavra)</label>
   <div class="duas" style="gap:12px"><div><label>Horário</label><input type="time" id="motion_horario"></div>
     <div><label>Dias da semana</label><div id="motion_dias"></div></div></div>
   <label>Assuntos (um por vídeo, em rodízio)</label><div id="motion_pilares"></div>
@@ -89,6 +91,8 @@ function add(sec){
 ['feed','reels','stories'].forEach(render);
 const MO = AG.motion = AG.motion || {};
 document.getElementById('motion_ativo').checked = !!MO.ativo;
+document.getElementById('motion_todos').checked = MO.todos_reels !== false;
+document.getElementById('motion_legendas').checked = MO.legendas !== false;
 document.getElementById('motion_horario').value = MO.horario || '18:30';
 document.getElementById('motion_dias').innerHTML = DIAS.map(([k,n])=>
   `<label style="display:inline-block;margin-right:10px"><input type="checkbox" class="mdia" value="${k}" ${(MO.dias||[]).includes(k)?'checked':''}> ${n}</label>`).join('');
@@ -98,6 +102,7 @@ document.getElementById('form-agenda').addEventListener('submit', ()=>{
   for (const k of ['hora_tendencias','hora_geracao','horario_repost']) AG[k] = document.getElementById(k).value;
   AG.frequencia_tendencias = document.getElementById('frequencia_tendencias').value;
   AG.motion = {ativo: document.getElementById('motion_ativo').checked, horario: document.getElementById('motion_horario').value,
+    todos_reels: document.getElementById('motion_todos').checked, legendas: document.getElementById('motion_legendas').checked,
     dias: [...document.querySelectorAll('.mdia:checked')].map(x=>x.value),
     pilares_rotativos: [...document.querySelectorAll('.mpil:checked')].map(x=>x.value)};
   document.getElementById('dados').value = JSON.stringify(AG);
