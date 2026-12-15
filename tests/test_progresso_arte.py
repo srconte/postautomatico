@@ -220,3 +220,35 @@ def test_publica_uma_vez_so_e_copia_vai_junto(monkeypatch):
     r = c.post(f"/post/{reel.id}/rapido", auth=("admin", "teste"), data={"acao": "agora"}, follow_redirects=False)
     assert "j%C3%A1" in r.headers["location"] and len(envios) == 1
     config.salvar_agenda(ag)
+
+
+def test_reel_publicado_vai_para_o_youtube(monkeypatch):
+    from e10post import db
+    from e10post.agents import publicador
+    from e10post.platforms import ResultadoPublicacao
+    config.salvar_ajustes({"youtube_refresh_token": "r"})
+    ag = config.agenda()
+    config.salvar_agenda({**ag, "youtube": {"ativo": False, "videos": [{"horario": "23:59", "reaproveitar_reel": True}]}})
+    from e10post.orquestrador import gerar_dia
+    reel = next(p for p in gerar_dia(date(2030, 10, 2), incluir_passados=True)
+                if p.plataforma == "instagram" and p.formato == "reel")
+    assert not [p for p in db.listar(limite=500) if p.conteudo.get("copia_do_post") == reel.id]
+    plats = []
+
+    class Ok:
+        def __init__(self, plat): self.plat = plat
+        def publicar(self, *a, **k):
+            plats.append(self.plat)
+            return ResultadoPublicacao(id_externo=f"{self.plat}1", link="")
+    monkeypatch.setattr(publicador, "obter", lambda plat: Ok(plat))
+    assert db.aprovar(reel.id)
+    publicador.publicar_post(db.buscar(reel.id))
+    publicador.publicar_pendentes()
+    assert plats[0] == "instagram" and "youtube" in plats
+    copias = [p for p in db.listar(limite=500) if p.conteudo.get("copia_do_post") == reel.id]
+    assert [(c.plataforma, c.status) for c in copias] == [("youtube", db.PUBLICADO)]
+    from fastapi.testclient import TestClient
+    from e10post.web import app
+    html = TestClient(app).get("/fila?status=publicado", auth=("admin", "teste")).text
+    assert "▶️ YouTube:" in html and "✅ publicado" in html
+    config.salvar_agenda(ag)

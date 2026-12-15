@@ -50,6 +50,10 @@ def autenticar(cred: HTTPBasicCredentials = Depends(seguranca)) -> str:
 async def ciclo(app: FastAPI):
     db.destravar_publicando()  # envio interrompido por reinício não é repetido sozinho
     db.sincronizar_copias()  # YouTube/TikTok de Reels já aprovados que ficaram esperando
+    try:
+        publicador.reels_recentes_sem_copia()  # Reel que saiu só no Instagram nos últimos 2 dias
+    except Exception:
+        log.exception("Falha mandando Reels recentes para o YouTube")
     sched = None if os.getenv("SEM_AGENDADOR") else agendador.iniciar()
     try:
         from .orquestrador import limpar_rejeitados
@@ -70,6 +74,7 @@ app.mount("/midia", StaticFiles(directory=settings().dir_midia), name="midia")
 app.mount("/static", StaticFiles(directory=AQUI / "static"), name="static")
 tpl = Jinja2Templates(directory=AQUI / "templates")
 tpl.env.globals["versao_css"] = int((AQUI / "static" / "painel.css").stat().st_mtime)  # navegador pega o CSS novo
+tpl.env.globals["copias_de"] = lambda p: [c for c in db.listar(limite=500) if c.conteudo.get("copia_do_post") == p.id]
 tpl.env.globals["videos_de"] = lambda p: [m for m in p.midias if m.endswith(".mp4")]
 tpl.env.globals["imagens_de"] = lambda p: [m for m in p.midias if m.endswith(".jpg")]
 

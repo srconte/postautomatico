@@ -15,7 +15,15 @@
     {% else %}<br><a href="/meus-videos">Envie o vídeo de novo em 🎥 Meus vídeos</a>{% endif %}</div>
   {% endif %}
   {% if p.revisao %}<div class="aviso">{{ p.revisao }}</div>{% endif %}
-  {% if p.link %}<p><a href="{{ p.link }}" target="_blank">Ver no Instagram ↗</a></p>{% endif %}
+  {% if p.link %}<p><a href="{{ p.link }}" target="_blank">Ver {{ {'youtube':'no YouTube','tiktok':'no TikTok'}.get(p.plataforma, 'no Instagram') }} ↗</a></p>{% endif %}
+  {% if p.plataforma == 'instagram' and p.formato == 'reel' %}{% set cs = copias_de(p) %}
+    <div class="mini" style="margin:6px 0">{% for c in cs %}{{ {'youtube':'▶️ YouTube','tiktok':'🎵 TikTok'}.get(c.plataforma, c.plataforma) }}:
+      {% if c.status == 'publicado' %}✅ publicado{% if c.link %} (<a href="{{ c.link }}" target="_blank">ver</a>){% endif %}
+      {% elif c.status == 'erro' %}<span style="color:#b00020">❌ {{ c.erro[:160] }}</span>
+      {% elif c.status == 'aprovado' %}⏰ sai {{ c.agendado_para[8:10] }}/{{ c.agendado_para[5:7] }} às {{ c.agendado_para[11:16] }}
+      {% elif c.status == 'publicando' %}⏳ enviando…{% else %}aguardando aprovação{% endif %}<br>{% else %}
+      {% if p.status == 'publicado' %}▶️ YouTube: não foi (conecte o YouTube em 📺 YouTube e TikTok){% endif %}{% endfor %}</div>
+  {% endif %}
   <form method="post" action="/post/{{ p.id }}/rapido" style="margin-top:10px">
     <a class="btn cinza" href="/post/{{ p.id }}">✏️ Editar</a>
     {% if simulado %}<button class="btn azul" name="acao" value="agora" onclick="return confirm('Publicar de verdade no Instagram agora?')">Publicar de verdade</button>{% endif %}
