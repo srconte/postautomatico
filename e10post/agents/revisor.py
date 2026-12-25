@@ -32,4 +32,10 @@ def revisar(formato: str, c: Conteudo) -> tuple[Conteudo, Parecer]:
     )
     pedido = f"Formato: {formato}\nConteúdo para revisar (JSON):\n{c.model_dump_json(indent=2)}"
     parecer = gerar_estruturado(sistema, pedido, Parecer, esforco="medium")
-    return (parecer.conteudo_corrigido or c), parecer
+    novo = parecer.conteudo_corrigido
+    if not novo:
+        return c, parecer
+    for campo in ("estilo_visual", "estrategia", "clima_musica", "ganchos"):  # o Revisor às vezes esquece de repetir
+        if not getattr(novo, campo):
+            setattr(novo, campo, getattr(c, campo))
+    return novo, parecer

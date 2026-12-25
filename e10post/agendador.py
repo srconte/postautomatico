@@ -10,7 +10,7 @@ from apscheduler.triggers.cron import CronTrigger
 from . import db
 from .agents import analista, cacador, publicador
 from .config import agenda, settings
-from .orquestrador import amanha, gerar_dia
+from .orquestrador import amanha, gerar_dia, limpar_publicados
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +84,11 @@ def iniciar() -> BackgroundScheduler:
     from .platforms.instagram import manter_token_em_dia
     sched.add_job(lambda: _seguro("token_instagram", manter_token_em_dia), "interval", hours=12, id="token_instagram",
                   next_run_time=datetime.now(s.fuso))
+
+    # disco: arquivos de posts publicados há mais de 3 dias (de madrugada e uma vez ao subir)
+    sched.add_job(lambda: _seguro("limpeza", limpar_publicados), CronTrigger(hour=4, minute=10, timezone=s.fuso),
+                  id="limpeza")
+    sched.add_job(lambda: _seguro("limpeza", limpar_publicados), id="limpeza_inicial")
 
     # Ao iniciar: se ainda não existe nada para hoje, gera agora (recupera dias perdidos)
     hoje = datetime.now(s.fuso).date().isoformat()

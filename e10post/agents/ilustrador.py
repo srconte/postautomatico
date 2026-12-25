@@ -25,6 +25,7 @@ from ..config import marca, salvar_ajustes, settings
 log = logging.getLogger(__name__)
 
 URL = "https://api.openai.com/v1/images/generations"
+URL_EDICAO = "https://api.openai.com/v1/images/edits"
 
 # Variedade: cada post sorteia um estilo (respeitando as cores e a direção da marca)
 ESTILOS_ARTE = [
@@ -168,11 +169,66 @@ def gerar(cena: str, estilo_arte: str, http: httpx.Client | None = None) -> Path
     return _criar(montar_prompt(cena, estilo_arte), estilo_arte.split(",")[0], http)
 
 
-def _criar(prompt: str, rotulo: str, http: httpx.Client | None = None, qualidade_minima: str = "low") -> Path | None:
+# onde o texto do vídeo entra em cada tipo de cena: o desenho deixa esse espaço livre
+ESPACO_TEXTO = {
+    "gancho": "Main subject large, in the LOWER HALF of the frame (head at mid-height). Keep the TOP 40% simple and calm, "
+              "without faces or important objects: the title goes there",
+    "cta": "Main subject centered, simple surroundings",
+}
+ESPACO_PADRAO = ("Main subject large, in the UPPER HALF of the frame (face around one third from the top). Keep the BOTTOM 45% "
+                 "simple and calm, without faces or important objects: the text goes there")
+
+
+def montar_prompt_video(cena: str, estilo_visual: str, recorte: bool, tipo: str = "") -> str:
+    v = marca().get("visual", {})
+    cores = ", ".join(c for c in (v.get("cor_primaria"), v.get("cor_secundaria"), v.get("cor_destaque")) if c)
+    estilo = (estilo_visual.strip().rstrip(".") or "high-end 3D cartoon like a feature animation film, expressive "
+              "characters, soft cinematic lighting, rich detail")
+    enquadramento = (
+        "Show ONLY the subject (character and/or object) as an isolated cut-out on a fully transparent background: no "
+        "scenery, no floor, no shadow, no frame. Whole subject inside the image, large, centered."
+        if recorte else
+        "Full-bleed vertical 9:16 frame with depth (clear foreground, subject and background). "
+        + ESPACO_TEXTO.get(tipo, ESPACO_PADRAO) + ".")
+    return (
+        f"Key frame of an animated short video. {cena.strip().rstrip('.')}. "
+        f"Visual style, identical in every frame of this video: {estilo}. "
+        f"Use the brand colors as strong accents: {cores}. {enquadramento} "
+        "Context: everyday life of sellers and customers of Brazilian internet providers (fiber optic, Wi-Fi). Brazilian "
+        "people. Exaggerated emotion and dynamic pose, tells the joke or the problem at a glance, thumb-stopping. "
+        "ABSOLUTELY NO text, letters, numbers, logos, watermarks or user interface. Do not imitate existing characters."
+    )
+
+
+def gerar_cena_video(cena: str, estilo_visual: str, recorte: bool = False, referencia: Path | None = None, tipo: str = "",
+                     http: httpx.Client | None = None) -> Path | None:
+    """Ilustração de uma cena do vídeo. 'referencia' = 1ª ilustração do vídeo: mantém personagens e estilo iguais."""
+    if not disponivel() or not cena.strip():
+        return None
+    return _criar(montar_prompt_video(cena, estilo_visual, recorte, tipo), "cena do vídeo", http, qualidade_minima="medium",
+                  transparente=recorte, referencia=referencia)
+
+
+def _editar(http: httpx.Client, prompt: str, qualidade: str, referencia: Path, transparente: bool) -> httpx.Response:
+    """Imagem nova a partir de outra (mesmos personagens e estilo)."""
+    s = settings()
+    dados = {"model": s.imagens_ia_modelo or MODELOS_RESERVA[0], "size": "1024x1536", "quality": qualidade, "n": "1",
+             "prompt": "Create a NEW scene. Use the attached image only as reference for the art style and for how the "
+                       "characters look (same faces, hair, clothes); do not copy its composition. " + prompt}
+    if transparente:
+        dados |= {"background": "transparent", "output_format": "png"}
+    with open(referencia, "rb") as f:
+        return http.post(URL_EDICAO, headers={"Authorization": f"Bearer {s.openai_api_key}"}, data=dados,
+                         files={"image[]": (referencia.name, f, "image/png" if referencia.suffix == ".png" else "image/jpeg")})
+
+
+def _criar(prompt: str, rotulo: str, http: httpx.Client | None = None, qualidade_minima: str = "low",
+           transparente: bool = False, referencia: Path | None = None) -> Path | None:
     s = settings()
     pasta = s.dir_dados / "ia_imagens"
     pasta.mkdir(parents=True, exist_ok=True)
-    destino = pasta / (hashlib.sha1(f"{s.imagens_ia_modelo}|{prompt}".encode()).hexdigest()[:16] + ".jpg")
+    chave = f"{s.imagens_ia_modelo}|{prompt}" + (f"|{referencia.name}" if referencia else "")
+    destino = pasta / (hashlib.sha1(chave.encode()).hexdigest()[:16] + (".png" if transparente else ".jpg"))
     if destino.exists():
         return destino
     if limite_atingido():
@@ -184,7 +240,15 @@ def _criar(prompt: str, rotulo: str, http: httpx.Client | None = None, qualidade
     if qualidade in ordem and qualidade_minima in ordem and ordem.index(qualidade) < ordem.index(qualidade_minima):
         qualidade = qualidade_minima
     try:
-        r, modelo = _pedir(http, prompt, qualidade)
+        r = None
+        if referencia and referencia.exists():
+            r = _editar(http, prompt, qualidade, referencia, transparente)
+            if r.status_code >= 400:
+                log.warning("OpenAI não aceitou a imagem de referência (%s); criando do zero", r.text[:200])
+                r = None
+        if r is None:
+            r, modelo = _pedir(http, prompt, qualidade, {"background": "transparent", "output_format": "png"}
+                               if transparente else None)
         if r.status_code >= 400:
             log.warning("OpenAI recusou a imagem: %s", r.text[:400])
             uso.registrar("openai", modelo, "imagem", ok=False, erro=f"{r.status_code}: {r.text[:300]}")
@@ -194,7 +258,10 @@ def _criar(prompt: str, rotulo: str, http: httpx.Client | None = None, qualidade
             bruto = base64.b64decode(dado["b64_json"])
         else:
             bruto = http.get(dado["url"]).content
-        Image.open(io.BytesIO(bruto)).convert("RGB").save(destino, "JPEG", quality=92)
+        if transparente:
+            Image.open(io.BytesIO(bruto)).convert("RGBA").save(destino, "PNG")
+        else:
+            Image.open(io.BytesIO(bruto)).convert("RGB").save(destino, "JPEG", quality=92)
         _contar()
         uso.registrar("openai", modelo, "imagem", custo=uso.custo_imagem(modelo, qualidade))
         log.info("Ilustrador: imagem criada (%s)", rotulo)
@@ -242,7 +309,7 @@ def modelos_de_imagem(http: httpx.Client) -> list[str] | None:
     return sorted(img, key=lambda i: (not i.startswith("gpt-image"), "mini" in i, i), reverse=False)
 
 
-def _pedir(http: httpx.Client, prompt: str, qualidade: str) -> tuple[httpx.Response, str]:
+def _pedir(http: httpx.Client, prompt: str, qualidade: str, extra: dict | None = None) -> tuple[httpx.Response, str]:
     s = settings()
     escolhido = s.imagens_ia_modelo or MODELOS_RESERVA[0]
     primeira: tuple[httpx.Response, str] | None = None
@@ -252,7 +319,7 @@ def _pedir(http: httpx.Client, prompt: str, qualidade: str) -> tuple[httpx.Respo
         nonlocal primeira
         tentados.append(modelo)
         r = http.post(URL, headers={"Authorization": f"Bearer {s.openai_api_key}"},
-                      json=_corpo(modelo, prompt, qualidade))
+                      json={**_corpo(modelo, prompt, qualidade), **(extra or {})})
         if r.status_code < 400:
             if modelo != escolhido:
                 log.info("Ilustrador: modelo %s não funcionou; usando %s", escolhido, modelo)

@@ -197,6 +197,14 @@ Cenas disponíveis: gancho, número animado, lista, etapas (SPIN), objeção, ce
 bem posicionado; 2.4 GHz x 5 GHz). Legenda dinâmica palavra por palavra e "punch" na troca de cena.
 Assuntos fixos no rodízio além dos de vendas: **cliente bravo/objeções (2D)** e **técnico para vendedor iniciante**.
 
+### O que deixa o vídeo com cara de produção
+- **Claude (diretor):** testa 5 ganchos e usa o melhor, define um visual único para o vídeo e diz o que desenhar em cada cena.
+- **GPT (ilustrador):** desenha de 3 a 4 cenas por vídeo no mesmo estilo e com os mesmos personagens (a 1ª ilustração vai como referência das outras). Pode ser tela cheia, com câmera em movimento e corte para um plano mais fechado, ou só o personagem recortado, pulando na tela como adesivo.
+- **Som:** efeitos criados aqui (sem direito autoral) no tempo da animação: whoosh, impacto, pop das mensagens, tique e ding do quiz.
+- **Transições** diferentes a cada troca de cena.
+- Se o GPT falhar ou o limite diário de imagens acabar, o vídeo sai com as animações de sempre.
+- Ajuste em 🗓️ Agenda → Vídeos animados: quantidade de cenas desenhadas (0 a 6) e efeitos sonoros. Custo aproximado: 4 imagens "Boa" no gpt-image-1 = US$ 0,25 por vídeo.
+
 ## 🎥 Meus vídeos (você grava, a IA faz o resto)
 No menu 🎥 Meus vídeos, envie o vídeo pronto (MP4/MOV). O sistema converte para o formato das redes, tira a capa,
 a IA assiste (imagens + áudio, quando é o Gemini) e escreve título, legenda e hashtags. Ele entra na próxima vaga de
@@ -212,6 +220,10 @@ quadro de vendas, foto de celular, 3D, cinema). Nesse modo a qualidade mínima �
 O conteúdo do dia seguinte é produzido às 14:00 da véspera (mude em 🗓️ Agenda). Se algo der erro, o sistema tenta de novo
 sozinho 2 h e 4 h depois. Enquanto produz, aparece no topo do painel uma barra com a etapa atual
 ("animando a cena 3 de 8", "gravando a locução"...). Se o Gemini estiver lotado (erro 503), ele espera e tenta de novo.
+
+## 🧹 Memória e disco (para não pesar a VPS)
+- **Memória:** os vídeos são montados um por vez, com no máximo duas cenas abertas (cerca de 450 MB no total, com qualquer número de cenas).
+- **Disco:** todo dia às 04:10 (e ao subir o sistema) são apagados os arquivos dos posts **publicados há mais de 3 dias**. O post continua no histórico, com o link. O que está na fila, com erro ou só simulado não é apagado. Fotos e vídeos de banco e imagens de IA baixados há mais de 7 dias também saem.
 
 ## 🎼 Trilhas originais (sem direito autoral)
 

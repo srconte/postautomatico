@@ -13,6 +13,8 @@ Num dia sem Reel, eles não postam.</p>
 <div class="card">
   <h3>▶️ YouTube Shorts</h3>
   {% if s.youtube_refresh_token %}<div class="faixa ok">Conectado ao canal <b>{{ s.youtube_canal or '(sem nome)' }}</b>.</div>
+  <p class="mini">Precisa conectar de novo toda semana? O app do Google está em modo <b>Teste</b>. Em console.cloud.google.com →
+  <b>Tela de consentimento OAuth → Público-alvo</b>, clique em <b>Publicar aplicativo</b> e conecte mais uma vez.</p>
   {% else %}<div class="faixa info">Ainda não conectado.</div>{% endif %}
   <form method="post" action="/canais/youtube">
     <label class="switch"><input type="checkbox" name="ativo" {{ 'checked' if yt.ativo }}> Postar no YouTube todo dia</label>

@@ -39,10 +39,12 @@
         caixa.hidden=false; caixa.classList.toggle('feito', !e.ativo);
         document.getElementById('prog-titulo').textContent=(e.ativo?'⏳ ':'')+e.titulo;
         document.getElementById('prog-cheio').style.width=e.porcentagem+'%';
+        document.getElementById('prog-cheio').style.background=(!e.ativo && (e.etapa||'').startsWith('❌'))?'#d9364a':'';
         document.getElementById('prog-etapa').textContent=e.etapa||'';
         document.getElementById('prog-detalhe').textContent=e.detalhe?('— '+e.detalhe):'';
         document.getElementById('prog-tempo').textContent=e.porcentagem+'% · '+mmss(e.segundos)+
-          (e.ativo && e.faltam ? ' · faltam ~'+mmss(Math.round(e.faltam/10)*10||10) : '');
+          (e.ativo && e.faltam ? ' · faltam ~'+mmss(Math.round(e.faltam/10)*10||10) : '')+
+          (e.fila ? ' · mais '+e.fila+' na fila' : '');
       } else { caixa.hidden=true; }
       if(e.ativo){ viuAtivo=true; setTimeout(olhar,2000); }
       else if(viuAtivo){ viuAtivo=false; setTimeout(()=>location.reload(), 2500); }

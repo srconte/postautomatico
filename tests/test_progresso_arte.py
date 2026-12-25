@@ -93,8 +93,11 @@ def test_arte_completa_pelo_gpt_so_com_logo(monkeypatch):
              if p.formato in ("feed", "story", "carrossel")]
     assert posts and pedidos
     assert all(p.conteudo["estilo_arte"].startswith("Arte completa") for p in posts)
-    assert all('EXACTLY as given' in p["prompt"] and "internet" in p["prompt"] and p["quality"] == "medium"
-               for p in pedidos)
+    video = [p for p in pedidos if p["prompt"].startswith("Key frame of an animated")]  # desenhos do Reel do dia
+    artes = [p for p in pedidos if p not in video]
+    assert video and len(artes) == len(posts)
+    assert all("NO text" in p["prompt"] for p in video) and all(p["quality"] == "medium" for p in pedidos)
+    assert all('EXACTLY as given' in p["prompt"] and "internet" in p["prompt"] for p in artes)
     feed = next((p for p in posts if p.formato == "feed"), posts[0])
     img = Image.open(config.settings().dir_midia / feed.midias[0])
     assert img.size in ((1080, 1350), (1080, 1920))

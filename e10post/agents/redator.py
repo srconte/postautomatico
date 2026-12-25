@@ -16,7 +16,8 @@ class Slide(BaseModel):
     texto: str = Field(default="", description="Texto de apoio menor (pode ser vazio)")
     busca_imagem: str = Field(default="", description="2 a 4 palavras EM INGLÊS para achar foto/vídeo de banco "
                               "que combine com esta cena, seguindo a direção de imagem da marca")
-    cena_imagem: str = Field(default="", description="SÓ NO 1º SLIDE de feed/story/carrossel: descrição EM INGLÊS "
+    cena_imagem: str = Field(default="", description="SÓ NO 1º SLIDE de feed/story/carrossel, OU nas cenas ilustradas "
+                             "do vídeo animado (gancho, historia, frase, cta): descrição EM INGLÊS "
                              "da imagem ideal para ilustrar o post (sujeito, ação, cenário, emoção; 1 a 2 frases). "
                              "Criativa e chamativa, nada genérico. Sem texto dentro da imagem.")
     fala: str = Field(default="", description="SÓ PARA REEL: o que o locutor fala nesta cena, em português natural "
@@ -36,6 +37,9 @@ class Slide(BaseModel):
                              "de um caminho 'Nome: explicação curta' (ex.: 'ONU: aparelho que recebe a fibra'). "
                              "personagens: 2 a 4 falas 'C(emoção): ...' (cliente) e 'V(emoção): ...' (vendedor), até 14 "
                              "palavras; emoção entre bravo, neutro, feliz, pensativo, triste, surpreso")
+    imagem_modo: str = Field(default="", description="SÓ PARA MOTION, em cena com cena_imagem: 'fundo' (a ilustração "
+                             "ocupa a tela toda, com câmera em movimento) ou 'recorte' (só o personagem/objeto, recortado, "
+                             "pulando na tela abaixo do texto; vale em gancho e frase)")
     rotulo: str = Field(default="", description="Etiqueta pequena opcional. historia: ex. 'Capítulo 1', "
                         "'A virada'. comparacao: 'Errado|Certo', 'Antes|Depois' ou 'Mito|Verdade'. casa: caminho, ruim, bom "
                         "ou frequencias. chat e ligacao: "
@@ -46,6 +50,11 @@ class Slide(BaseModel):
 
 class Conteudo(BaseModel):
     titulo: str = Field(description="Título interno do post, para histórico")
+    ganchos: list[str] = Field(default_factory=list, description="SÓ PARA VÍDEO ANIMADO: 5 ganchos bem diferentes "
+                               "(até 7 palavras) testados antes de escrever; o MELHOR vira a 1ª cena")
+    estilo_visual: str = Field(default="", description="SÓ PARA VÍDEO ANIMADO, EM INGLÊS: o visual único que TODAS as "
+                               "ilustrações do vídeo seguem (técnica, luz, cores) e a aparência fixa dos personagens que se "
+                               "repetem (idade, cabelo, pele, roupa). 2 a 4 frases")
     slides: list[Slide]
     legenda: str = Field(description="Legenda do post SEM as hashtags")
     hashtags: list[str]
@@ -99,12 +108,20 @@ REGRAS_FORMATO = {
               "- historia: storytelling (titulo = o momento, texto = detalhe, rotulo = capítulo, busca_imagem em inglês).\n"
               "- frase: frase de impacto autoral (até 12 palavras).\n"
               "- cta: SEMPRE a última cena: titulo = convite, texto = chamada da marca.\n"
+              "ILUSTRAÇÕES (feitas pelo GPT, dão cara de desenho animado de verdade): escolha de 3 a 4 cenas entre "
+              "gancho, historia, frase e cta e preencha 'cena_imagem' e 'imagem_modo'. O gancho SEMPRE tem ilustração. "
+              "Inclua pelo menos 1 cena 'historia' ilustrada no meio do vídeo. Cada ilustração mostra uma AÇÃO com emoção "
+              "exagerada e um detalhe engraçado ou inesperado (ex.: cliente segurando o roteador como um bebê; vendedor "
+              "soterrado por papéis de cancelamento), nunca gente posando ou aperto de mão. Repita os mesmos personagens. "
+              "Em 'estilo_visual' defina UM visual marcante e varie de um vídeo para outro: 3D cartoon de cinema, massinha "
+              "(claymation), história em quadrinhos, papel recortado, ilustração vetorial ousada, pixel art, anime. "
+              "Não peça texto dentro da imagem nem imite personagem ou marca existente.\n"
               "REGRAS DE VIRALIZAÇÃO: o gancho entrega o motivo para ficar nos primeiros 2 segundos; abra um 'loop' "
               "('a terceira é a que mais vende', 'no fim eu te mostro a resposta') e feche só no fim; cada cena traz "
               "uma informação nova (sem enrolação); fale com o vendedor/gestor de provedor como um colega experiente; "
               "termine com algo para salvar ou comentar. O campo 'fala' é a locução de cada cena: 1 ou 2 frases, até 22 "
               "palavras, linguagem falada do Brasil, sem ler a tela palavra por palavra (a fala vira legenda dinâmica). "
-              "Preencha 'estrategia'.",
+              "Antes do roteiro, escreva 5 'ganchos' diferentes e use o mais forte. Preencha 'estrategia'.",
 }
 
 
@@ -193,6 +210,9 @@ def escrever(p: Pauta) -> Conteudo:
     return c
 
 
+CENAS_ILUSTRADAS = ("gancho", "historia", "frase", "cta")  # onde o GPT pode desenhar
+
+
 def ajustar_motion(c: Conteudo) -> Conteudo:
     """Garante gancho no começo e chamada no fim; tipos desconhecidos viram 'frase'."""
     from .animador import TIPOS
@@ -204,6 +224,12 @@ def ajustar_motion(c: Conteudo) -> Conteudo:
     if c.slides and c.slides[-1].tipo_cena != "cta":
         c.slides.append(Slide(titulo="Quer seu time vendendo assim?", texto=marca().get("chamada_padrao", ""),
                               tipo_cena="cta", fala="Quer o seu time vendendo assim? Fala com a É dez. O link está na bio."))
+    for s in c.slides:
+        if s.tipo_cena not in CENAS_ILUSTRADAS:
+            s.cena_imagem = s.imagem_modo = ""  # chat, quiz, casa... já têm o próprio desenho
+        elif s.cena_imagem:
+            pode_recorte = s.tipo_cena in ("gancho", "frase")
+            s.imagem_modo = "recorte" if pode_recorte and s.imagem_modo.strip().lower() == "recorte" else "fundo"
     return c
 
 

@@ -327,6 +327,8 @@ PILARES_MOTION = {
 MOTION_PADRAO = {"ativo": True, "horario": "18:30", "dias": ["ter", "sex"],
                  "todos_reels": True,  # TODO Reel/Short vira vídeo animado, com roteiro viral do Claude
                  "legendas": True,     # legenda dinâmica palavra por palavra
+                 "efeitos": True,      # efeitos sonoros no tempo das animações
+                 "ilustracoes": 4,     # cenas por vídeo desenhadas pelo GPT (0 = nenhuma)
                  "pilares_rotativos": ["motion_cliente_bravo", "motion_tecnico", "motion_spin", "motion_objecao",
                                        "motion_cliente_bravo", "motion_tecnico", "motion_estatistica",
                                        "motion_storytelling", "motion_rapport", "motion_pitch", "motion_dicas"]}

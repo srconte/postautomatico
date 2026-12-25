@@ -80,7 +80,9 @@ def test_imagem_ia_no_post(monkeypatch):
         return httpx.Response(200, json={"data": [{"b64_json": _png()}]})
     cliente = httpx.Client(transport=httpx.MockTransport(r))
     monkeypatch.setattr(ilustrador.httpx, "Client", lambda *a, **k: cliente)
+    from e10post import orquestrador
     from e10post.orquestrador import gerar_dia
+    monkeypatch.setattr(orquestrador, "ilustrar_cenas", lambda c, n: {})  # aqui só os posts (vídeo: test_video_ilustrado)
     posts = gerar_dia(date(2030, 5, 7), incluir_passados=True)
     com_ia = [p for p in posts if p.conteudo.get("estilo_arte")]
     assert len(com_ia) == 2  # respeitou o limite diário

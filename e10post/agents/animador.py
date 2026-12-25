@@ -33,7 +33,7 @@ import random
 import subprocess
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 from ..config import caminho, marca
 from . import designer
@@ -91,13 +91,23 @@ class Estilo:
         self.nome = marca().get("nome", "E10")
 
 
-def _fundo_vivo(e: Estilo, semente: int) -> Image.Image:
-    """Imagem maior que a tela com manchas de cor desfocadas: recortada com deslocamento, dá a sensação de movimento."""
+def _fundo_vivo(e: Estilo, semente: int, ilustracao: Image.Image | None = None) -> Image.Image:
+    """Imagem maior que a tela com manchas de cor desfocadas: recortada com deslocamento, dá a sensação de movimento.
+
+    Com 'ilustracao' (a última desenhada pelo GPT), ela vira o fundo, desfocada e escurecida: o vídeo todo parece
+    acontecer no mesmo lugar e o texto continua legível.
+    """
+    if ilustracao is not None:
+        pequena = designer_cobrir(ilustracao, (W + 400) // 4, (H + 400) // 4).filter(ImageFilter.GaussianBlur(7))
+        grande = pequena.resize((W + 400, H + 400), Image.BICUBIC)
+        return Image.blend(grande, Image.new("RGB", grande.size, _mistura(e.escuro, e.pri, 0.6)), 0.70)
     rnd = random.Random(semente)
     big = Image.new("RGB", (W + 400, H + 400), e.escuro)
     d = ImageDraw.Draw(big)
+    # a cor de baixo muda de cena para cena (senão o vídeo fica todo igual)
+    baixo = (e.pri, _mistura(e.pri, e.sec, 0.45), _mistura(e.escuro, e.dest, 0.28))[semente % 3]
     for y in range(0, H + 400, 8):  # degradê vertical
-        d.rectangle((0, y, W + 400, y + 8), fill=_mistura(e.escuro, e.pri, y / (H + 400)))
+        d.rectangle((0, y, W + 400, y + 8), fill=_mistura(e.escuro, baixo, y / (H + 400)))
     camada = Image.new("RGBA", big.size, (0, 0, 0, 0))
     dc = ImageDraw.Draw(camada)
     for cor in (e.sec, e.dest, e.sec, e.pri):
@@ -109,25 +119,86 @@ def _fundo_vivo(e: Estilo, semente: int) -> Image.Image:
     return big
 
 
+def designer_cobrir(img: Image.Image, largura: int, altura: int) -> Image.Image:
+    """Corta e redimensiona para preencher (como 'cover' no CSS)."""
+    return ImageOps.fit(img.convert("RGB"), (largura, altura), Image.LANCZOS)
+
+
+def _camera(foto: Image.Image, z: float, x: float, y: float) -> Image.Image:
+    """Enquadra a imagem com zoom z e centro (x, y) em 0..1. Posição fracionada: o movimento não treme."""
+    lw, lh = W / z, H / z
+    x0 = _lim(x) * (W - lw)
+    y0 = _lim(y) * (H - lh)
+    return foto.transform((W, H), Image.AFFINE, (1 / z, 0, x0, 0, 1 / z, y0), Image.BILINEAR)
+
+
+# (zoom inicial, final, x inicial, final, y inicial, final) do 1º plano; o 2º plano corta para mais perto
+MOVIMENTOS = ((1.04, 1.16, .5, .5, .5, .5), (1.16, 1.16, .1, .9, .5, .5), (1.18, 1.05, .5, .5, .4, .5),
+              (1.16, 1.16, .5, .5, .95, .2), (1.16, 1.16, .9, .1, .5, .5))
+
+
+def _plano(foto: Image.Image, t: float, dur: float, semente: int, tipo: str = "") -> Image.Image:
+    """Câmera em movimento; em cena mais longa, corta para um plano mais fechado no meio (ritmo de edição)."""
+    corte = dur * 0.52 if dur >= 3.4 else dur + 1
+    if t < corte:
+        z0, z1, x0, x1, y0, y1 = MOVIMENTOS[semente % len(MOVIMENTOS)]
+        p = _lim(t / min(corte, dur))
+    else:
+        alvo = 0.12 if tipo == "gancho" else 0.62  # longe do texto: em cima no gancho, embaixo nas outras
+        z0, z1, x0, x1, y0, y1 = 1.24, 1.36, .5, .5, alvo, alvo
+        p = _lim((t - corte) / (dur - corte))
+    p = p * p * (3 - 2 * p) * 0.5 + p * 0.5
+    return _camera(foto, z0 + (z1 - z0) * p, x0 + (x1 - x0) * p, y0 + (y1 - y0) * p)
+
+
+def _veu(e: Estilo, tipo: str) -> Image.Image:
+    """Escurece onde vai o texto. Uma coluna esticada: rápido de criar e sem degraus."""
+    col = Image.new("L", (1, H))
+    for y in range(H):
+        f = y / H
+        topo, baixo = _lim((0.42 - f) / 0.30), _lim((f - 0.50) / 0.28)
+        a = {"gancho": max(0.86 * topo, 0.55 * baixo), "cta": 0.74}.get(tipo, max(0.45 * _lim((0.16 - f) / 0.16), 0.90 * baixo))
+        col.putpixel((0, y), int(255 * a))
+    return col.resize((W, H))
+
+
+def _figurinha(img: Image.Image, largura: int, altura: int) -> Image.Image | None:
+    """Recorte com contorno branco e sombra (cara de adesivo). None se a imagem não veio com fundo transparente."""
+    alfa = img.getchannel("A").point(lambda v: 255 if v > 40 else 0)
+    caixa = alfa.getbbox()
+    cantos = [alfa.getpixel(p) for p in ((2, 2), (img.width - 3, 2), (2, img.height // 2), (img.width - 3, img.height // 2))]
+    if not caixa or sum(1 for c in cantos if c) >= 3:
+        return None
+    img = img.crop(caixa)
+    borda = 46
+    img.thumbnail((largura - 2 * borda, altura - 2 * borda), Image.LANCZOS)
+    tela = Image.new("RGBA", (img.width + 2 * borda, img.height + 2 * borda), (0, 0, 0, 0))
+    forma = Image.new("L", tela.size, 0)
+    forma.paste(img.getchannel("A"), (borda, borda))
+    contorno = forma.filter(ImageFilter.GaussianBlur(7)).point(lambda v: min(255, max(0, (v - 14) * 14)))
+    sombra = contorno.filter(ImageFilter.GaussianBlur(14)).point(lambda v: int(v * 0.5))
+    tela.paste((0, 0, 0, 255), (0, 14), sombra.crop((0, 0, tela.width, tela.height - 14)))
+    tela.paste((255, 255, 255, 255), (0, 0), contorno)
+    tela.alpha_composite(Image.composite(img, Image.new("RGBA", img.size, (0, 0, 0, 0)), img.getchannel("A")), (borda, borda))
+    return tela
+
+
 class Quadro:
     """Desenha um quadro da cena: fundo em movimento + elementos + logo + barra de progresso."""
 
-    def __init__(self, e: Estilo, fundo: Image.Image, foto: Image.Image | None = None):
-        self.e, self.fundo, self.foto = e, fundo, foto
+    def __init__(self, e: Estilo, fundo: Image.Image, foto: Image.Image | None = None, tipo: str = "historia",
+                 figurinha: Image.Image | None = None, semente: int = 0):
+        self.e, self.fundo, self.foto, self.figurinha, self.semente = e, fundo, foto, figurinha, semente
+        self.tipo = tipo
+        self.veu = _veu(e, tipo) if foto is not None else None
         rnd = random.Random(7)
         self.particulas = [(rnd.uniform(0, W), rnd.uniform(0, H), rnd.uniform(3, 9), rnd.uniform(20, 60))
                            for _ in range(26)]
 
     def base(self, t: float, t_global: float, dur: float) -> tuple[Image.Image, ImageDraw.ImageDraw]:
         if self.foto is not None:
-            z = 1.0 + 0.08 * (t / max(dur, 0.1))  # zoom lento (Ken Burns)
-            fw, fh = int(W * z), int(H * z)
-            img = self.foto.resize((fw, fh)).crop(((fw - W) // 2, (fh - H) // 2, (fw - W) // 2 + W, (fh - H) // 2 + H))
-            veu = Image.new("RGBA", (W, H), (*self.e.escuro, 0))
-            dv = ImageDraw.Draw(veu)
-            for y in range(H // 3, H, 10):
-                dv.rectangle((0, y, W, y + 10), fill=(*self.e.escuro, int(235 * (y - H / 3) / (H * 2 / 3))))
-            img.paste(veu, (0, 0), veu)
+            img = _plano(self.foto, t, dur, self.semente, self.tipo)
+            img.paste(self.e.escuro, (0, 0, W, H), self.veu)
         else:
             ox = int(200 + 160 * math.sin(t_global * 0.35))
             oy = int(200 + 160 * math.cos(t_global * 0.27))
@@ -136,7 +207,29 @@ class Quadro:
         for x, y, r, vel in self.particulas:
             yy = (y - t_global * vel) % H
             d.ellipse((x - r, yy - r, x + r, yy + r), fill=(*self.e.txt, 38))
+        if self.figurinha is not None:
+            self._figura(img, d, t)
         return img, d
+
+    def _figura(self, img: Image.Image, d: ImageDraw.ImageDraw, t: float) -> None:
+        """Personagem/objeto recortado: raios girando atrás, entra com pulo e fica balançando."""
+        cx, base = W / 2, Y_LEGENDA - 50
+        cy = base - self.figurinha.height / 2
+        p = _prog(t, 0.12, 0.5)
+        if p <= 0:
+            return
+        for k in range(9):
+            ang = t * 0.35 + k * math.tau / 9
+            r = 1500 * sai(p)
+            d.polygon([(cx, cy), (cx + r * math.cos(ang), cy + r * math.sin(ang)),
+                       (cx + r * math.cos(ang + 0.34), cy + r * math.sin(ang + 0.34))], fill=(*self.e.sec, 34))
+        s = max(0.05, mola(p))
+        fig = self.figurinha
+        if abs(s - 1) > 0.004:
+            fig = fig.resize((max(2, int(fig.width * s)), max(2, int(fig.height * s))), Image.BILINEAR)
+        fig = fig.rotate(2.6 * math.sin(t * 2.0) + 9 * (1 - _lim(p)), Image.BILINEAR)
+        dy = 12 * math.sin(t * 2.7)
+        img.paste(fig, (int(cx - fig.width / 2), int(base - self.figurinha.height / 2 - fig.height / 2 + dy)), fig)
 
     def acabamento(self, img: Image.Image, d: ImageDraw.ImageDraw, t_global: float, total: float) -> Image.Image:
         if self.e.logo is not None:
@@ -186,40 +279,68 @@ def _legenda(d, e: Estilo, texto: str, t: float, inicio: float = 0.6, y: int = 1
 # ----------------------------------------------------------------------
 # cenas
 # ----------------------------------------------------------------------
+def _contorno(e: Estilo, c: dict) -> dict:
+    """Texto sobre ilustração leva contorno escuro para ler bem em qualquer fundo."""
+    return {"stroke_width": 7, "stroke_fill": e.escuro} if c.get("_img") else {}
+
+
 def cena_gancho(img, d, e, c, t):
     palavras = limpar(c.get("titulo", "")).split()
-    fonte = _fonte(112 if len(palavras) <= 5 else 92, "Black")
-    linhas, atual = [], []
-    for p in palavras:
-        teste = " ".join(atual + [p])
-        if d.textlength(teste, font=fonte) > W - 2 * MARGEM and atual:
+    com_img = bool(c.get("_img"))
+    tamanho = 124 if len(palavras) <= 5 else 104
+    while True:  # diminui até caber (com ilustração, o texto fica só na parte de cima)
+        fonte = _fonte(tamanho, "Black")
+        linhas, atual = [], []
+        for p in palavras:
+            if atual and d.textlength(" ".join(atual + [p]), font=fonte) > W - 2 * MARGEM:
+                linhas.append(atual)
+                atual = [p]
+            else:
+                atual.append(p)
+        if atual:
             linhas.append(atual)
-            atual = [p]
-        else:
-            atual.append(p)
-    if atual:
-        linhas.append(atual)
-    altura = len(linhas) * int(fonte.size * 1.15)
-    y = (H - altura) // 2 - 120
+        altura = len(linhas) * int(fonte.size * 1.18)
+        larga = max((d.textlength(p, font=fonte) for p in palavras), default=0)
+        if tamanho <= 60 or (altura <= (470 if com_img else 900) and larga <= W - 2 * MARGEM):
+            break
+        tamanho -= 6
+    y = 250 if com_img else (H - altura) // 2 - 120
+    borda = _contorno(e, c)
     k = 0
     destaque = max(range(len(palavras)), key=lambda i: len(palavras[i])) if palavras else -1
     for ln in linhas:
         largura = d.textlength(" ".join(ln), font=fonte)
         x = (W - largura) / 2
         for p in ln:
-            prog = _prog(t, 0.12 * k, 0.4)
+            prog = _prog(t, 0.10 * k, 0.32)
             if prog > 0:
                 s = mola(prog)
-                cor = e.dest if k == destaque else e.txt
-                dy = int(60 * (1 - s))
-                d.text((x, y + dy), p, font=fonte, fill=(*cor, int(255 * _lim(prog * 2))))
+                dy = int(70 * (1 - s))
+                alfa = int(255 * _lim(prog * 2))
+                if k == destaque:  # a palavra-chave ganha uma tarja que abre
+                    lw = d.textlength(p, font=fonte)
+                    meio, meia = x + lw / 2, (lw / 2 + 20) * max(0.05, s)
+                    d.rounded_rectangle((meio - meia, y + dy + 4, meio + meia, y + dy + fonte.size * 1.17), radius=20,
+                                        fill=(*e.dest, alfa))
+                    d.text((x, y + dy), p, font=fonte, fill=(*e.escuro, alfa))
+                else:
+                    d.text((x, y + dy), p, font=fonte, fill=(*e.txt, alfa), **borda)
             x += d.textlength(p + " ", font=fonte)
             k += 1
-        y += int(fonte.size * 1.15)
+        y += int(fonte.size * 1.18)
+    if com_img:
+        if c.get("texto") and y < 700:
+            p = sai(_prog(t, 0.10 * k + 0.2, 0.4))
+            for ln in _linhas(d, c["texto"], _fonte(48, "Bold"), W - 2 * MARGEM)[:2]:
+                f = _fonte(48, "Bold")
+                d.text(((W - d.textlength(ln, font=f)) / 2, y + 22), ln, font=f, fill=(*e.txt, int(255 * p)),
+                       stroke_width=5, stroke_fill=(*e.escuro, int(255 * p)))
+                y += 58
+        return
     # sublinhado que cresce
-    p = sai(_prog(t, 0.12 * k + 0.1, 0.5))
-    d.rounded_rectangle((W / 2 - 220 * p, y + 20, W / 2 + 220 * p, y + 34), radius=7, fill=e.dest)
-    _legenda(d, e, c.get("texto", ""), t, 0.12 * k + 0.3, y + 90)
+    p = sai(_prog(t, 0.10 * k + 0.1, 0.5))
+    d.rounded_rectangle((W / 2 - 220 * p, y + 24, W / 2 + 220 * p, y + 38), radius=7, fill=e.dest)
+    _legenda(d, e, c.get("texto", ""), t, 0.10 * k + 0.3, y + 90)
 
 
 def _valor_numero(n: str) -> tuple[str, float, str, int]:
@@ -397,26 +518,36 @@ def cena_comparacao(img, d, e, c, t):
 
 
 def cena_historia(img, d, e, c, t):
-    # foto de fundo com zoom (no Quadro); aqui só o texto em baixo, entrando
-    p = sai(_prog(t, 0.2, 0.6))
-    y = 1180 + int(60 * (1 - p))
+    # ilustração/foto de fundo com câmera (no Quadro); aqui só o texto, encostado acima da legenda falada
+    fonte, fonte2 = _fonte(76, "Black"), _fonte(46, "Bold")
+    titulo = _linhas(d, c.get("titulo", ""), fonte, W - 2 * MARGEM)[:3]
+    apoio = _linhas(d, c.get("texto", ""), fonte2, W - 2 * MARGEM)[:3] if c.get("texto") else []
+    altura = len(titulo) * int(fonte.size * 1.12) + (len(apoio) * int(fonte2.size * 1.2) + 20 if apoio else 0)
+    p = sai(_prog(t, 0.15, 0.5))
+    y = Y_LEGENDA - 70 - altura + int(60 * (1 - p))
+    borda = _contorno(e, c)
     if c.get("rotulo"):
-        f = _fonte(34, "Black")
+        f = _fonte(36, "Black")
+        s = mola(_prog(t, 0.05, 0.4))
         tw = d.textlength(c["rotulo"].upper(), font=f)
-        d.rounded_rectangle((MARGEM, y - 80, MARGEM + tw + 50, y - 20), radius=26, fill=(*e.dest, int(255 * p)))
-        d.text((MARGEM + 25, y - 72), c["rotulo"].upper(), font=f, fill=e.escuro)
-    fonte = _fonte(72, "Black")
-    for ln in _linhas(d, c.get("titulo", ""), fonte, W - 2 * MARGEM):
-        d.text((MARGEM, y), ln, font=fonte, fill=(*e.txt, int(255 * p)))
+        d.rounded_rectangle((MARGEM, y - 84, MARGEM + (tw + 50) * s, y - 22), radius=26, fill=(*e.dest, int(255 * p)))
+        if s > 0.8:
+            d.text((MARGEM + 25, y - 76), c["rotulo"].upper(), font=f, fill=e.escuro)
+    for ln in titulo:
+        d.text((MARGEM, y), ln, font=fonte, fill=(*e.txt, int(255 * p)), **borda)
         y += int(fonte.size * 1.12)
-    pt = sai(_prog(t, 0.8, 0.5))
-    fonte2 = _fonte(44, "Medium")
-    for ln in _linhas(d, c.get("texto", ""), fonte2, W - 2 * MARGEM):
-        d.text((MARGEM, y + 20), ln, font=fonte2, fill=(*e.txt, int(225 * pt)))
-        y += int(fonte2.size * 1.2)
+    pt = sai(_prog(t, 0.7, 0.5))
+    if pt > 0:
+        for ln in apoio:
+            d.text((MARGEM, y + 20), ln, font=fonte2, fill=(*e.txt, int(240 * pt)))
+            y += int(fonte2.size * 1.2)
 
 
 def cena_frase(img, d, e, c, t):
+    if c.get("_img") == "fundo":
+        return cena_historia(img, d, e, c, t)
+    if c.get("_img") == "recorte":
+        return cena_gancho(img, d, e, c, t)
     p = sai(_prog(t, 0.1, 0.6))
     fq = _fonte(300, "Black")
     d.text((MARGEM - 10, 430 - 40 * (1 - p)), "“", font=fq, fill=(*e.dest, int(200 * p)))
@@ -1075,19 +1206,74 @@ def _punch(img: Image.Image, t: float) -> Image.Image:
     return grande.crop(((fw - W) // 2, (fh - H) // 2, (fw - W) // 2 + W, (fh - H) // 2 + H))
 
 
+def efeitos_da_cena(cena: dict, dur: float) -> list[tuple[float, str]]:
+    """Efeitos sonoros no mesmo tempo das animações da cena (segundos a partir do início dela)."""
+    tipo, itens = cena.get("tipo", ""), [i for i in (cena.get("itens") or []) if i]
+    if tipo == "gancho":
+        ev = [(0.0, "impacto")]
+    elif tipo == "chat":
+        msgs = _mensagens(cena)
+        passo = max(0.9, (dur - 1.0) / max(1, len(msgs)))
+        ev = [(0.4 + passo * k + (0.55 if v else 0), "pop") for k, (v, _) in enumerate(msgs)]
+    elif tipo == "quiz":
+        n = len(itens[:4])
+        conta = 0.5 + 0.3 * n
+        revela = min(max(conta + 1.5, dur - 1.6), conta + 3.0)
+        ev = [(0.4 + 0.3 * k, "pop") for k in range(n)] + [(conta + (revela - conta) * k / 3, "tique") for k in range(3)]
+        ev += [(revela, "ding")]
+    elif tipo == "lista":
+        ev = [(0.7 + 0.45 * k, "pop") for k in range(len(itens[:5]))]
+    elif tipo == "etapas":
+        ev = [(0.3 + 0.15 * k, "pop") for k in range(len(itens[:5]))]
+    elif tipo == "fluxo":
+        n = max(1, len(itens[:5]))
+        ev = [(0.3 + max(0.6, (dur - 1.2) / n) * k, "pop") for k in range(n)]
+    elif tipo == "numero":
+        ev = [(0.55, "subida"), (1.45, "ding")]
+    elif tipo == "grafico":
+        ev = [(0.5 + 0.35 * k, "pop") for k in range(len(itens[:5]))]
+    elif tipo == "comparacao":
+        ev = [(0.45, "erro"), (1.35, "ding")]
+    elif tipo == "objecao":
+        ev = [(0.4, "pop"), (1.3, "pop")]
+    elif tipo == "ligacao":
+        ev = [(0.0, "toque")]
+    elif tipo == "casa":
+        ev = [(0.6, "erro" if cena.get("rotulo") == "ruim" else "pop")]
+    elif tipo == "cta":
+        ev = [(0.0, "impacto"), (0.9, "pop")]
+    else:
+        ev = [(0.15, "pop")] if cena.get("_img") == "recorte" else []
+    return [(round(t, 3), n) for t, n in ev if t < dur]
+
+
+def _preparar(cena: dict, semente: int, foto: Path | None, modo: str, fundo: Path | None) -> tuple[dict, Estilo, "Quadro"]:
+    """Junta dados da cena + ilustração (tela cheia ou recorte) + fundo."""
+    e, tipo = Estilo(), cena.get("tipo", "")
+    c, tela, figura = {**cena, "_img": ""}, None, None
+    if foto and Path(foto).exists() and tipo in ("gancho", "historia", "frase", "cta"):
+        original = Image.open(foto)
+        if modo == "recorte" and tipo in ("gancho", "frase") and original.mode == "RGBA":
+            figura = _figurinha(original, W - 100, 800)
+        if figura is None:
+            tela = designer_cobrir(original, W, H)
+        c["_img"] = "recorte" if figura else "fundo"
+    borrao = Image.open(fundo).convert("RGB") if fundo and Path(fundo).exists() and tela is None and figura is None else None
+    return c, e, Quadro(e, _fundo_vivo(e, semente, borrao), tela, tipo, figura, semente)
+
+
 def renderizar_cena(cena: dict, duracao: float, destino: Path, inicio_global: float = 0.0, total: float = 0.0,
                     foto: Path | None = None, semente: int = 0, fala: str = "", voz_inicio: float = 0.0,
-                    voz_duracao: float = 0.0) -> Path:
-    """Gera o MP4 (sem áudio) de uma cena animada. Com 'fala', desenha a legenda dinâmica no tempo da voz."""
+                    voz_duracao: float = 0.0, modo: str = "fundo", fundo: Path | None = None) -> Path:
+    """Gera o MP4 (sem áudio) de uma cena animada. Com 'fala', desenha a legenda dinâmica no tempo da voz.
+
+    foto = ilustração desta cena (modo 'fundo' = tela cheia; 'recorte' = personagem com fundo transparente).
+    fundo = ilustração de outra cena, usada desfocada atrás das cenas que já têm o próprio desenho.
+    """
     palavras = tempos_palavras(fala, voz_inicio, voz_duracao) if fala and voz_duracao else []
-    e = Estilo()
-    fundo = _fundo_vivo(e, semente)
-    imagem_foto = None
-    if foto and Path(foto).exists():
-        imagem_foto = designer._cobrir(Path(foto), W, H)
-    q = Quadro(e, fundo, imagem_foto if cena.get("tipo") == "historia" else None)
+    c, e, q = _preparar(cena, semente, foto, modo, fundo)
+    c["_dur"] = duracao
     desenhar = CENAS.get(cena.get("tipo", ""), cena_gancho)
-    c = {**cena, "_dur": duracao}
     destino.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
@@ -1110,13 +1296,12 @@ def renderizar_cena(cena: dict, duracao: float, destino: Path, inicio_global: fl
     return destino
 
 
-def capa(cena: dict, destino: Path, foto: Path | None = None) -> Path:
+def capa(cena: dict, destino: Path, foto: Path | None = None, modo: str = "fundo", fundo: Path | None = None) -> Path:
     """Um quadro da cena já animada (para capa/prévia no painel)."""
-    e = Estilo()
-    imagem_foto = designer._cobrir(Path(foto), W, H) if foto and Path(foto).exists() else None
-    q = Quadro(e, _fundo_vivo(e, 0), imagem_foto if cena.get("tipo") == "historia" else None)
-    img, d = q.base(4.0, 4.0, 5.0)
-    CENAS.get(cena.get("tipo", ""), cena_gancho)(img, d, e, {**cena, "_dur": 5.0}, 4.0)
+    c, e, q = _preparar(cena, 0, foto, modo, fundo)
+    c["_dur"] = 5.0
+    img, d = q.base(2.4, 4.0, 5.0)
+    CENAS.get(cena.get("tipo", ""), cena_gancho)(img, d, e, c, 4.0)
     img = q.acabamento(img, d, 4.0, 8.0)
     destino.parent.mkdir(parents=True, exist_ok=True)
     img.convert("RGB").save(destino, "JPEG", quality=90)

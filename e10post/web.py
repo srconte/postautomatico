@@ -17,6 +17,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
@@ -80,11 +81,27 @@ tpl.env.globals["imagens_de"] = lambda p: [m for m in p.midias if m.endswith(".j
 
 # ---------- tarefas demoradas em segundo plano ----------
 _tarefas: dict[str, str] = {}
+_esperando: set[str] = set()
+_criando = threading.Lock()  # criação de artes/vídeos: uma tarefa por vez (memória do servidor e barra de progresso)
 
 
-def em_segundo_plano(nome: str, fn, *args) -> None:
+def em_fila(nome: str, fn, *args) -> bool:
+    """Como em_segundo_plano, mas espera a criação anterior terminar. Devolve True se vai ter que esperar."""
+    esperar = _criando.locked()
+    em_segundo_plano(nome, fn, *args, trava=_criando)
+    return esperar
+
+
+def em_segundo_plano(nome: str, fn, *args, trava=None) -> None:
     def rodar():
-        _tarefas[nome] = nome
+        if trava is None:
+            return trabalhar()
+        _esperando.add(nome)
+        with trava:
+            _esperando.discard(nome)
+            trabalhar()
+
+    def trabalhar():
         progresso.iniciar(nome, 1)
         progresso.etapa(nome)
         try:
@@ -97,12 +114,13 @@ def em_segundo_plano(nome: str, fn, *args) -> None:
         finally:
             _tarefas.pop(nome, None)
     if nome not in _tarefas:
+        _tarefas[nome] = nome  # já marca aqui: clicar duas vezes não cria a mesma coisa duas vezes
         threading.Thread(target=rodar, daemon=True).start()
 
 
 @app.get("/progresso")
 def ver_progresso(_=Depends(autenticar)):
-    return JSONResponse(progresso.ler())
+    return JSONResponse({**progresso.ler(), "fila": len(_esperando)})
 
 
 def render(request: Request, nome: str, menu: str, titulo: str, **ctx) -> HTMLResponse:
@@ -239,7 +257,12 @@ def acao_rapida(pid: int, acao: str = Form(...), _=Depends(autenticar)):
     p = db.buscar(pid) or _404()
     if acao == "refazer_midia":
         from .orquestrador import refazer_midia
-        em_segundo_plano(f"Criando de novo a mídia do post #{pid}", refazer_midia, p)
+
+        def refazer():  # na hora de começar, pega o post como está (pode ter sido rejeitado enquanto esperava)
+            if (atual := db.buscar(pid)) and atual.status not in (db.PUBLICADO, db.PUBLICANDO):
+                refazer_midia(atual)
+        if em_fila(f"Criando de novo a mídia do post #{pid}", refazer):
+            return voltar("/fila", "⏳ Entrou na fila: começa assim que o vídeo atual terminar (um por vez, para não faltar memória).")
         return voltar("/fila", "⏳ Criando de novo. Acompanhe na barra lá em cima.")
     if acao == "rejeitar":
         from .orquestrador import descartar
@@ -283,7 +306,7 @@ async def salvar_post(request: Request, pid: int, _=Depends(autenticar)):
     form = await request.form()
     acao = form.get("acao")
     if acao == "refazer_ia":
-        em_segundo_plano(f"IA refazendo o post #{pid}", refazer_com_ia, p, form.get("instrucao", ""))
+        em_fila(f"IA refazendo o post #{pid}", refazer_com_ia, p, form.get("instrucao", ""))
         return voltar(f"/post/{pid}", "A IA está criando uma nova versão. Atualize a página em ~1 minuto.")
     titulos, textos = form.getlist("slide_titulo"), form.getlist("slide_texto")
     falas = form.getlist("slide_fala") + [""] * len(titulos)
@@ -305,7 +328,7 @@ async def salvar_post(request: Request, pid: int, _=Depends(autenticar)):
     if p.pilar not in ("repost_autorizado", "meu_video"):  # vídeo seu não vira arte da IA
         c = conteudo_do_post(p)
         c.titulo = slides[0]["titulo"]
-        p = renderizar(p, c)
+        p = await run_in_threadpool(renderizar, p, c)  # demora: o painel continua respondendo
     if acao == "salvar_aprovar":
         p.status, p.tentativas, p.erro = db.APROVADO, 0, ""
     db.salvar(p)
@@ -327,14 +350,14 @@ def aprovar_todos(_=Depends(autenticar)):
 @app.post("/refazer-fila")
 def refazer_fila(com_ia: str | None = Form(None), _=Depends(autenticar)):
     from .orquestrador import refazer_fila as refazer
-    em_segundo_plano("Refazendo os posts da fila com o visual atual", refazer, com_ia is not None)
+    em_fila("Refazendo os posts da fila com o visual atual", refazer, com_ia is not None)
     return voltar("/", "Refazendo a fila com o logo, as cores e a voz atuais. Atualize em alguns minutos.")
 
 
 @app.post("/gerar")
 def gerar(dia: str = Form(...), _=Depends(autenticar)):
     d = date.fromisoformat(dia)
-    em_segundo_plano(f"Agentes produzindo o conteúdo de {d.strftime('%d/%m')}", gerar_dia, d)
+    em_fila(f"Agentes produzindo o conteúdo de {d.strftime('%d/%m')}", gerar_dia, d)
     return voltar("/", "Os agentes começaram a trabalhar. Leva de 2 a 6 minutos (vídeos são a parte mais demorada). "
                        "Atualize a página: quando terminar, aparece o relatório “Última produção” aqui no Início.")
 
@@ -563,6 +586,9 @@ def salvar_agenda(dados: str = Form(...), _=Depends(autenticar)):
         from .agents.estrategista import DIAS_SEMANA
         ag["motion"] = {"ativo": bool(mo.get("ativo")),
                         "todos_reels": bool(mo.get("todos_reels", True)), "legendas": bool(mo.get("legendas", True)),
+                        "efeitos": bool(mo.get("efeitos", True)),
+                        "ilustracoes": max(0, min(6, int(mo["ilustracoes"]))) if str(mo.get("ilustracoes", "")).isdigit()
+                        else config.config_motion()["ilustracoes"],
                         "horario": mo["horario"] if _hora_ok(mo.get("horario")) else config.config_motion()["horario"],
                         "dias": [d for d in DIAS_SEMANA if d in (mo.get("dias") or [])],
                         "pilares_rotativos": [x for x in mo.get("pilares_rotativos", []) if x in validos]

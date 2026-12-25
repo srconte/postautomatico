@@ -10,6 +10,7 @@
   {% if video %}<video src="/midia/{{ video[0] }}" controls preload="metadata"></video>
   {% elif imgs %}<a href="/post/{{ p.id }}"><img class="prev" src="/midia/{{ imgs[0] }}"></a>
     {% if imgs|length > 1 %}<div class="thumbs">{% for i in imgs[1:] %}<img src="/midia/{{ i }}">{% endfor %}</div>{% endif %}
+  {% elif p.conteudo.get('midia_limpa') %}<p class="mini">🧹 Arquivo apagado do servidor depois de publicado, para não encher o disco.</p>
   {% else %}<div class="sem-midia">⚠️ Este post ficou sem {{ 'vídeo' if p.formato == 'reel' or p.plataforma != 'instagram' else 'imagem' }}: a criação falhou.
     {% if p.pilar != 'meu_video' %}<form method="post" action="/post/{{ p.id }}/rapido"><button class="btn azul" name="acao" value="refazer_midia">🔁 Tentar criar de novo</button></form>
     {% else %}<br><a href="/meus-videos">Envie o vídeo de novo em 🎥 Meus vídeos</a>{% endif %}</div>

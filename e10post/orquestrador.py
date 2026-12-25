@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import logging
 import shutil
+import threading
+import time
 from datetime import date, datetime, timedelta
 
 from . import db, progresso, uso
@@ -46,8 +48,16 @@ def escolher_estilo(post: db.Post) -> str:
     return estilos[(post.id or 0) % len(estilos)]
 
 
+_um_por_vez = threading.RLock()  # dois vídeos sendo montados juntos estouram a memória do servidor
+
+
 def renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
-    """(Re)gera as artes e o vídeo de um post a partir do conteúdo."""
+    """(Re)gera as artes e o vídeo de um post a partir do conteúdo (um post por vez; os outros esperam)."""
+    with _um_por_vez:
+        return _renderizar(post, conteudo)
+
+
+def _renderizar(post: db.Post, conteudo: redator.Conteudo) -> db.Post:
     dia = datetime.fromisoformat(post.agendado_para).date()
     pasta = _pasta(dia, f"{post.id:05d}_{post.formato if post.plataforma == 'instagram' else post.plataforma}")
     if pasta.exists():
@@ -137,6 +147,40 @@ def cena_motion(s) -> dict:
     return c
 
 
+def ilustrar_cenas(conteudo: redator.Conteudo, limite: int) -> dict[int, tuple]:
+    """O GPT desenha até 'limite' cenas do vídeo: {nº da cena: (arquivo, 'fundo' ou 'recorte')}.
+
+    Começa pelo gancho (é o que segura a pessoa) e usa a 1ª ilustração como referência das outras, para os
+    personagens e o estilo serem os mesmos no vídeo todo. Se a IA falhar, o vídeo sai com as animações de sempre.
+    """
+    slides = conteudo.slides
+    if limite <= 0 or not slides or not ilustrador.disponivel():
+        return {}
+    pedidas = [i for i, s in enumerate(slides) if s.tipo_cena in redator.CENAS_ILUSTRADAS and s.cena_imagem]
+    if not pedidas:  # roteiro antigo ou sem a descrição: pelo menos o gancho e as cenas de história
+        pedidas = [i for i, s in enumerate(slides) if s.tipo_cena in ("gancho", "historia")]
+    prontas: dict[int, tuple] = {}
+    referencia, falhas = None, 0
+    pedidas = pedidas[:limite]
+    for n, i in enumerate(pedidas):
+        s = slides[i]
+        progresso.detalhe(f"🎨 o GPT está desenhando as cenas ({n + 1} de {len(pedidas)})", 0.22 + 0.1 * n / len(pedidas))
+        modo = "recorte" if s.imagem_modo == "recorte" and s.tipo_cena in ("gancho", "frase") else "fundo"
+        cena = s.cena_imagem or f"{s.titulo}. {s.texto}"
+        arq = ilustrador.gerar_cena_video(cena, conteudo.estilo_visual, modo == "recorte", referencia, s.tipo_cena)
+        if not arq and modo == "recorte":  # nem todo modelo aceita fundo transparente
+            modo = "fundo"
+            arq = ilustrador.gerar_cena_video(cena, conteudo.estilo_visual, False, referencia, s.tipo_cena)
+        if arq:
+            prontas[i] = (arq, modo)
+            referencia = referencia or arq
+        else:
+            falhas += 1
+            if falhas >= 2:  # limite do dia, sem crédito...: não insiste
+                break
+    return prontas
+
+
 def renderizar_motion(conteudo: redator.Conteudo, pasta) -> list:
     """Vídeo animado: locução por cena, cada cena animada no tempo da fala, música com ducking."""
     from .agents import animador
@@ -149,24 +193,27 @@ def renderizar_motion(conteudo: redator.Conteudo, pasta) -> list:
                                          voz=locutor.narrar(fala, pasta / f"voz_{i + 1:02d}.mp3")))
     duracoes, inicios, vozes = editor_video.tempos(cenas_v)
     from .config import config_motion
-    legendas = bool(config_motion().get("legendas", True))
+    cfg = config_motion()
+    legendas, efeitos = bool(cfg.get("legendas", True)), bool(cfg.get("efeitos", True))
+    ilustracoes = ilustrar_cenas(conteudo, int(cfg.get("ilustracoes", 4) or 0))
     total = inicios[-1] + duracoes[-1]
-    capas = []
+    capas, fundo = [], None
     for i, (s, cv) in enumerate(zip(slides, cenas_v)):
         dados = cena_motion(s)
-        foto = None
-        if dados["tipo"] == "historia":
-            foto = ilustrador.gerar(s.busca_imagem or s.titulo, ilustrador.escolher_estilo(i)) if \
-                ilustrador.disponivel() else None
-            if not foto and banco_imagens.disponivel():
-                foto = banco_imagens.buscar_foto(s.busca_imagem or "sales team", True, set())
+        foto, modo = ilustracoes.get(i, (None, "fundo"))
+        if dados["tipo"] == "historia" and not foto and banco_imagens.disponivel():
+            foto = banco_imagens.buscar_foto(s.busca_imagem or "sales team", True, set())
+        if i in ilustracoes and modo == "fundo":
+            fundo = foto  # as próximas cenas acontecem "no mesmo lugar" (desfocado atrás)
         progresso.detalhe(f"🎞️ animando a cena {i + 1} de {len(slides)}", 0.45 + 0.4 * i / len(slides))
         fala = (getattr(s, "fala", "") or "") if legendas else ""
         voz_dur = editor_video._duracao_audio(cv.voz) if fala and cv.voz else 0.0
         cv.video = animador.renderizar_cena(dados, duracoes[i], pasta / f"cena_{i + 1:02d}.mp4",
                                             inicio_global=inicios[i], total=total, foto=foto, semente=i,
-                                            fala=fala, voz_inicio=vozes[i] - inicios[i], voz_duracao=voz_dur)
-        capas.append(animador.capa(dados, cv.imagem, foto))
+                                            fala=fala, voz_inicio=vozes[i] - inicios[i], voz_duracao=voz_dur,
+                                            modo=modo, fundo=fundo)
+        cv.efeitos = animador.efeitos_da_cena(dados, duracoes[i]) if efeitos else None
+        capas.append(animador.capa(dados, cv.imagem, foto, modo, fundo))
     trilha = editor_video.escolher_musica(getattr(conteudo, "clima_musica", "") or "corporativa")
     progresso.detalhe("🎬 juntando cenas, voz e música", 0.88)
     video = editor_video.montar_cenas(cenas_v, pasta / "reel.mp4", trilha)
@@ -268,8 +315,8 @@ def refazer_fila(com_ia: bool = False) -> int:
             log.exception("Falha refazendo o post %s", p.id)
     for copia in [p for p in pendentes if "copia_do_post" in p.conteudo]:
         reel = db.buscar(copia.conteudo["copia_do_post"])
-        if not reel:
-            continue
+        if not reel or not any((settings().dir_midia / m).exists() for m in reel.midias):
+            continue  # sem o vídeo do Reel (ex.: já limpo do servidor), a cópia fica com o arquivo que tem
         dia = datetime.fromisoformat(copia.agendado_para).date()
         pasta = _pasta(dia, f"{copia.id:05d}_{copia.plataforma}")
         shutil.rmtree(pasta, ignore_errors=True)
@@ -291,7 +338,9 @@ def refazer_fila(com_ia: bool = False) -> int:
 def conteudo_do_post(post: db.Post) -> redator.Conteudo:
     c = post.conteudo
     return redator.Conteudo(titulo=post.titulo, slides=c.get("slides", []), legenda=post.legenda,
-                            hashtags=c.get("hashtags", []), clima_musica=c.get("clima_musica", ""))
+                            hashtags=c.get("hashtags", []), clima_musica=c.get("clima_musica", ""),
+                            estilo_visual=c.get("estilo_visual", ""), estrategia=c.get("estrategia", ""),
+                            ganchos=c.get("ganchos", []))
 
 
 def importar_reposts(dia: date) -> list[db.Post]:
@@ -463,3 +512,49 @@ def descartar(post: db.Post) -> int:
 def limpar_rejeitados() -> int:
     """Apaga os posts que já estavam rejeitados (de antes de rejeitar = apagar)."""
     return sum(descartar(p) for p in db.listar(limite=5000) if p.status == db.REJEITADO and db.buscar(p.id))
+
+
+DIAS_GUARDAR_MIDIA = 3   # depois de publicado, o arquivo já está no Instagram/YouTube
+DIAS_GUARDAR_CACHE = 7   # fotos/vídeos de banco e imagens de IA usados como matéria-prima
+
+
+def limpar_publicados(dias: int = DIAS_GUARDAR_MIDIA) -> int:
+    """Apaga vídeos e imagens dos posts publicados há mais de 'dias' dias. O post fica no histórico, com o link.
+
+    Não mexe no que ainda não saiu de verdade: fila, erros e simulados do modo teste. Devolve os bytes liberados.
+    """
+    limite = datetime.now(settings().fuso) - timedelta(days=dias)
+    raiz, livres, posts = settings().dir_midia, 0, 0
+    for p in db.listar(db.PUBLICADO, limite=100_000):
+        if not p.midias or not p.publicado_em or p.id_externo.startswith("teste-"):
+            continue
+        if datetime.fromisoformat(p.publicado_em) > limite:
+            continue
+        arquivos = {raiz / m for m in p.midias}
+        for pasta in {a.parent for a in arquivos}:
+            if pasta.name.startswith(f"{p.id:05d}_"):  # pasta só deste post: leva junto locução, capas e sobras
+                arquivos |= {a for a in pasta.rglob("*") if a.is_file()}
+        for a in arquivos:
+            if a.exists():
+                livres += a.stat().st_size
+                a.unlink()
+        for pasta in {a.parent for a in arquivos}:
+            while pasta != raiz and raiz in pasta.parents:  # tira as pastas que ficaram vazias
+                try:
+                    pasta.rmdir()
+                except OSError:
+                    break
+                pasta = pasta.parent
+        p.midias = []
+        p.conteudo["midia_limpa"] = True
+        db.salvar(p)
+        posts += 1
+    corte = time.time() - DIAS_GUARDAR_CACHE * 86400
+    for nome in ("banco", "ia_imagens"):
+        for a in (settings().dir_dados / nome).glob("*"):
+            if a.is_file() and a.stat().st_mtime < corte:
+                livres += a.stat().st_size
+                a.unlink()
+    if livres:
+        log.info("Limpeza: %d posts publicados sem arquivo, %.0f MB liberados", posts, livres / 1e6)
+    return livres

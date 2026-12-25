@@ -142,7 +142,7 @@ class YouTube(Plataforma):
         r = self.http.post(TOKEN_URL, data={"client_id": s.youtube_client_id, "client_secret": s.youtube_client_secret,
                                             "refresh_token": s.youtube_refresh_token, "grant_type": "refresh_token"})
         if r.status_code >= 400:
-            raise ErroYouTube(f"Login do YouTube expirou ou foi revogado: {r.text[:300]} — conecte de novo no painel")
+            raise ErroYouTube(_explicar_login(r))
         return r.json()["access_token"]
 
     def publicar(self, formato: str, midias: list[Path], legenda: str, titulo: str = "") -> ResultadoPublicacao:
@@ -169,6 +169,16 @@ class YouTube(Plataforma):
             raise ErroYouTube(_explicar_envio(r))
         vid = r.json()["id"]
         return ResultadoPublicacao(id_externo=vid, link=f"https://youtube.com/shorts/{vid}")
+
+
+def _explicar_login(r: httpx.Response) -> str:
+    """O Google não renovou o login guardado: diz por quê e como resolver."""
+    if "invalid_grant" in r.text:
+        return ("YouTube: o login venceu. Conecte de novo em 📺 YouTube e TikTok e clique em 'Tentar publicar de novo'. "
+                "Se vence toda semana, o app do Google está em modo 'Teste' (o login dura só 7 dias): em "
+                "console.cloud.google.com → Tela de consentimento OAuth → Público-alvo, clique em 'Publicar aplicativo' "
+                "e depois conecte mais uma vez.")
+    return f"YouTube: o Google não aceitou o login ({r.text[:200]}). Conecte de novo em 📺 YouTube e TikTok."
 
 
 def _explicar_envio(r: httpx.Response) -> str:

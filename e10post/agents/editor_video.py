@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import random
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +33,7 @@ class Cena:
     video: Path | None = None    # vídeo de fundo
     texto: Path | None = None    # PNG transparente com o texto (sobre o vídeo)
     voz: Path | None = None      # locução desta cena (mp3)
+    efeitos: list | None = None  # [(segundo na cena, nome do efeito)]; None = vídeo sem efeitos sonoros
 
 
 def montar_video(imagens: list[Path], destino: Path, musica: Path | None = None) -> Path:
@@ -150,41 +152,77 @@ def montar_cenas(cenas: list[Cena], destino: Path, musica: Path | None = None) -
             f.unlink(missing_ok=True)
 
 
-def _montar(cenas: list[Cena], destino: Path, musica: Path | None) -> Path:
-    duracoes, inicios, inicio_voz = tempos(cenas)
-    entradas: list[str] = []
-    filtros: list[str] = []
-    idx = 0
-    for i, c in enumerate(cenas):
-        d = duracoes[i]
-        if c.video and not c.texto:  # vídeo já pronto (animação): só encaixa no tamanho
-            entradas += ["-stream_loop", "-1", "-t", f"{d}", "-i", str(c.video)]
-            filtros.append(
-                f"[{idx}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps={FPS},setsar=1,"
-                f"trim=duration={d},setpts=PTS-STARTPTS,format=yuv420p[v{i}]")
-            idx += 1
-        elif c.video and c.texto:
-            entradas += ["-stream_loop", "-1", "-t", f"{d}", "-i", str(c.video)]
-            entradas += ["-loop", "1", "-t", f"{d}", "-i", str(c.texto)]
-            filtros.append(
-                f"[{idx}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps={FPS},setsar=1,"
-                f"trim=duration={d},setpts=PTS-STARTPTS[b{i}];"
-                f"[{idx + 1}:v]format=rgba[t{i}];"
-                f"[b{i}][t{i}]overlay=0:0:shortest=1,format=yuv420p[v{i}]")
-            idx += 2
-        else:
-            entradas += ["-loop", "1", "-t", f"{d}", "-i", str(c.imagem)]
-            # zoom lento ("Ken Burns") para dar movimento à arte
-            filtros.append(
-                f"[{idx}:v]scale=1188:2112,zoompan=z='min(zoom+0.0009,1.10)':d={int(d * FPS)}:"
-                f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={FPS},setsar=1,format=yuv420p[v{i}]")
-            idx += 1
+# Tudo com os mesmos ajustes, para as partes poderem ser coladas sem recodificar.
+# lookahead e threads baixos: o servidor é pequeno e dividido com outros projetos.
+_CODEC = ["-threads", "2", "-c:v", "libx264", "-preset", "fast", "-profile:v", "high", "-crf", "20",
+          "-x264-params", "rc-lookahead=20", "-pix_fmt", "yuv420p", "-r", str(FPS), "-video_track_timescale", "15360"]
+_QUADROS_TRANSICAO = int(TRANSICAO * FPS)
+TRANSICOES = ("smoothleft", "zoomin", "slideup", "circleopen", "smoothup", "hblur", "slideleft")
 
-    atual = "v0"
-    for i in range(1, len(cenas)):
-        filtros.append(f"[{atual}][v{i}]xfade=transition=slideleft:duration={TRANSICAO}:offset={inicios[i]:.2f}[x{i}]")
-        atual = f"x{i}"
+
+def _clipe_da_arte(imagem: Path, d: float, destino: Path) -> Path:
+    """Arte parada vira clipe com zoom lento ("Ken Burns")."""
+    _ffmpeg(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", f"{d}", "-i", str(imagem), "-vf",
+             f"scale=1188:2112,zoompan=z='min(zoom+0.0009,1.10)':d={int(d * FPS)}:"
+             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={FPS},setsar=1,format=yuv420p",
+             "-an", "-t", f"{d}", *_CODEC, str(destino)])
+    return destino
+
+
+def _trecho(entrada: int, inicio: int, quadros: int, saida: str) -> str:
+    """Filtro: 'quadros' quadros do clipe a partir de 'inicio' (se o clipe acabar antes, segura o último quadro)."""
+    return (f"[{entrada}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps={FPS},setsar=1,"
+            f"tpad=stop=-1:stop_mode=clone,trim=start_frame={inicio}:end_frame={inicio + quadros},"
+            f"setpts=PTS-STARTPTS,format=yuv420p[{saida}]")
+
+
+def _juntar_cenas(clipes: list[Path], inicios: list[float], fim: float, pasta: Path) -> Path:
+    """Emenda os clipes com transição, UM pedaço por vez, e devolve a lista de pedaços para o ffmpeg colar.
+
+    Abrir todas as cenas num ffmpeg só gasta mais memória a cada cena (com 9 cenas passava de 1,2 GB e o
+    servidor derrubava o processo). Aqui nunca há mais de dois clipes abertos: a memória não depende do nº de cenas.
+    """
+    marcos = [round(t * FPS) for t in inicios] + [round(fim * FPS)]
+    partes: list[Path] = []
+
+    def gravar(entradas: list[Path], filtro: str, quadros: int) -> None:
+        parte = pasta / f"parte_{len(partes):03d}.mp4"
+        args = [x for e in entradas for x in ("-threads", "1", "-i", str(e))]
+        _ffmpeg(["ffmpeg", "-y", "-loglevel", "error", *args, "-filter_complex", filtro, "-map", "[v]", "-an",
+                 "-frames:v", str(quadros), *_CODEC, str(parte)])
+        partes.append(parte)
+
+    for i, clipe in enumerate(clipes):
+        pulo = _QUADROS_TRANSICAO if i else 0  # o começo desta cena já apareceu na transição
+        miolo = marcos[i + 1] - marcos[i] - pulo
+        if miolo > 0:
+            gravar([clipe], _trecho(0, pulo, miolo, "v"), miolo)
+        if i + 1 < len(clipes):
+            # um quadro a mais em cada lado garante que a transição não termine antes da hora
+            n = _QUADROS_TRANSICAO
+            gravar([clipe, clipes[i + 1]],
+                   f"{_trecho(0, marcos[i + 1] - marcos[i], n + 1, 'a')};{_trecho(1, 0, n + 1, 'b')};"
+                   f"[a][b]xfade=transition={TRANSICOES[i % len(TRANSICOES)]}:duration={TRANSICAO}:offset=0[v]", n)
+    lista = pasta / "partes.txt"
+    lista.write_text("".join(f"file '{p.name}'\n" for p in partes))
+    return lista
+
+
+def _montar(cenas: list[Cena], destino: Path, musica: Path | None) -> Path:
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="_montagem_", dir=destino.parent) as tmp:
+        return _montar_em(cenas, destino, musica, Path(tmp))
+
+
+def _montar_em(cenas: list[Cena], destino: Path, musica: Path | None, pasta: Path) -> Path:
+    duracoes, inicios, inicio_voz = tempos(cenas)
     duracao = inicios[-1] + duracoes[-1]
+    clipes = [c.video or _clipe_da_arte(c.imagem, duracoes[i], pasta / f"arte_{i:02d}.mp4")
+              for i, c in enumerate(cenas)]
+    lista = _juntar_cenas(clipes, inicios, duracao, pasta)
+    entradas: list[str] = ["-f", "concat", "-safe", "0", "-i", str(lista)]
+    filtros: list[str] = []
+    idx = 1
 
     # ---- locução: cada fala no seu tempo, tratada como voz de estúdio ----
     falas = []
@@ -223,21 +261,31 @@ def _montar(cenas: list[Cena], destino: Path, musica: Path | None) -> Path:
         entradas += ["-f", "lavfi", "-t", f"{duracao:.2f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
         filtros.append(f"[{idx}:a]anull[mix]")
         idx += 1
-    final = "[mix]" if not (musica or falas) else (
-        f"[mix]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100,"
+    # ---- efeitos sonoros: no tempo das animações + whoosh nas trocas de cena ----
+    faixa = None
+    if any(c.efeitos is not None for c in cenas):
+        from . import sonoplasta
+        eventos = [(inicios[i] + t, nome) for i, c in enumerate(cenas) for t, nome in (c.efeitos or [])]
+        eventos += [(max(0.0, t - 0.05), "whoosh") for t in inicios[1:]]
+        faixa = sonoplasta.criar_faixa(eventos, duracao, pasta / "efeitos.wav")
+    mix = "[mix]"
+    if faixa:
+        entradas += ["-i", str(faixa)]
+        filtros.append(f"[mix][{idx}:a]amix=inputs=2:normalize=0:duration=first[mixe]")
+        idx += 1
+        mix = "[mixe]"
+    final = "[mix]" if not (musica or falas or faixa) else (
+        f"{mix}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100,"
         f"afade=t=in:d=0.3,afade=t=out:st={max(0.0, duracao - 1.2):.2f}:d=1.2[a]")
     if final == "[mix]":
         filtros.append("[mix]anull[a]")
     else:
         filtros.append(final)
 
-    destino.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error", *entradas,
         "-filter_complex", ";".join(filtros),
-        "-map", f"[{atual}]", "-map", "[a]", "-t", f"{duracao:.2f}",
-        "-threads", "2", "-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-crf", "21",
-        "-pix_fmt", "yuv420p", "-r", str(FPS),
+        "-map", "0:v", "-map", "[a]", "-t", f"{duracao:.2f}", "-c:v", "copy",
         "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-movflags", "+faststart",
         str(destino),
     ]
