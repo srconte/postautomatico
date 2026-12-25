@@ -173,7 +173,8 @@ def _trecho(entrada: int, inicio: int, quadros: int, saida: str) -> str:
     """Filtro: 'quadros' quadros do clipe a partir de 'inicio' (se o clipe acabar antes, segura o último quadro)."""
     return (f"[{entrada}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps={FPS},setsar=1,"
             f"tpad=stop=-1:stop_mode=clone,trim=start_frame={inicio}:end_frame={inicio + quadros},"
-            f"setpts=PTS-STARTPTS,format=yuv420p[{saida}]")
+            # o fps no fim não é repetição à toa: no ffmpeg 7, trim/setpts apagam a taxa de quadros e o xfade se recusa
+            f"setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[{saida}]")
 
 
 def _juntar_cenas(clipes: list[Path], inicios: list[float], fim: float, pasta: Path) -> Path:
@@ -200,9 +201,14 @@ def _juntar_cenas(clipes: list[Path], inicios: list[float], fim: float, pasta: P
         if i + 1 < len(clipes):
             # um quadro a mais em cada lado garante que a transição não termine antes da hora
             n = _QUADROS_TRANSICAO
-            gravar([clipe, clipes[i + 1]],
-                   f"{_trecho(0, marcos[i + 1] - marcos[i], n + 1, 'a')};{_trecho(1, 0, n + 1, 'b')};"
-                   f"[a][b]xfade=transition={TRANSICOES[i % len(TRANSICOES)]}:duration={TRANSICAO}:offset=0[v]", n)
+            try:
+                gravar([clipe, clipes[i + 1]],
+                       f"{_trecho(0, marcos[i + 1] - marcos[i], n + 1, 'a')};{_trecho(1, 0, n + 1, 'b')};"
+                       f"[a][b]xfade=transition={TRANSICOES[i % len(TRANSICOES)]}:duration={TRANSICAO}:offset=0[v]", n)
+            except ErroVideo as e:  # uma transição não pode custar o vídeo inteiro: vira corte seco
+                import logging
+                logging.getLogger(__name__).warning("Transição %d falhou, usando corte seco: %s", i + 1, e)
+                gravar([clipes[i + 1]], _trecho(0, 0, n, "v"), n)
     lista = pasta / "partes.txt"
     lista.write_text("".join(f"file '{p.name}'\n" for p in partes))
     return lista

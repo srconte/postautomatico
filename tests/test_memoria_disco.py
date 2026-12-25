@@ -19,7 +19,7 @@ def _info(video):
     return {s["codec_type"]: s for s in json.loads(r.stdout)["streams"]}
 
 
-def test_monta_com_no_maximo_dois_clipes_abertos(tmp_path, monkeypatch):
+def test_monta_com_no_maximo_dois_clipes_abertos(tmp_path, monkeypatch, caplog):
     """Abrir todas as cenas juntas derrubava o ffmpeg por falta de memória (código -9)."""
     cenas = []
     for i in range(5):
@@ -32,12 +32,33 @@ def test_monta_com_no_maximo_dois_clipes_abertos(tmp_path, monkeypatch):
         abertos.append(sum(1 for a, b in zip(cmd, cmd[1:]) if a == "-i" and b.endswith(".mp4"))), original(cmd))[1])
     saida = editor_video.montar_cenas(cenas, tmp_path / "saida" / "reel.mp4", None)
     assert max(abertos) == 2
+    assert not [r for r in caplog.records if "corte seco" in r.message]  # todas as transições funcionaram
     info = _info(saida)
     segundos = 5 * 3.5 - 4 * editor_video.TRANSICAO
     assert int(info["video"]["nb_read_frames"]) == round(segundos * 30)
     assert (info["video"]["width"], info["video"]["height"]) == (1080, 1920)
     assert abs(float(info["audio"]["duration"]) - segundos) < 0.1
     assert [f.name for f in saida.parent.iterdir()] == ["reel.mp4"]  # nenhum temporário sobrou
+
+
+def test_transicao_que_falha_vira_corte_seco(tmp_path, monkeypatch):
+    """No ffmpeg 7 da VPS a transição falhava e o Reel inteiro se perdia."""
+    cenas = []
+    for i in range(3):
+        clipe = tmp_path / f"cena_{i}.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=270x480:r=30:d=3.5",
+                        "-pix_fmt", "yuv420p", str(clipe)], check=True)
+        cenas.append(editor_video.Cena(imagem=tmp_path / "x.jpg", video=clipe))
+    original, falhas = editor_video._ffmpeg, []
+
+    def sem_xfade(cmd):
+        if any("xfade" in str(x) for x in cmd):
+            falhas.append(1)
+            raise editor_video.ErroVideo("ffmpeg falhou: The inputs needs to be a constant frame rate")
+        return original(cmd)
+    monkeypatch.setattr(editor_video, "_ffmpeg", sem_xfade)
+    info = _info(editor_video.montar_cenas(cenas, tmp_path / "saida" / "reel.mp4", None))
+    assert len(falhas) == 2 and int(info["video"]["nb_read_frames"]) == round((3 * 3.5 - 2 * 0.5) * 30)
 
 
 def _post(status, dias_atras, id_externo="ig-1", plataforma="instagram"):
