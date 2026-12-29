@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>Resultados</h1><p class="sub">Atualiza a cada hora. Com 5 Shorts no ar há mais de 2 dias, a IA passa a escolher os cortes olhando o que deu certo no seu canal.</p>
+{% if presos %}<div class="faixa teste">🔒 {{ presos }} Short(s) estão privados. <a href="/canal#auditoria">Veja como resolver</a>.</div>{% endif %}
+<form method="post" action="/resultados"><button class="btn cinza">Atualizar agora</button></form>
+{% if horarios %}<h2>Média de views por horário</h2><div class="cards4">{% for h in horarios %}<div class="card"><div class="num">{{ h.media|milhar }}</div><div class="rot">{{ h.hora }} · {{ h.qtd }} Short(s)</div></div>{% endfor %}</div>{% endif %}
+{% if cortes %}<div class="card rolagem"><table><tr><th>Short</th><th>Jogo</th><th>Publicado</th><th>Views</th><th>Likes</th><th>Coment.</th></tr>
+{% for c in cortes %}<tr><td><a href="{{ c.link }}" target="_blank" rel="noopener">{{ c.titulo }}</a>{% if c.privacidade == 'private' %} <span class="tag">privado</span>{% endif %}</td><td>{{ c.jogo_nome }}</td><td>{{ c.publicado_em|data }}</td><td>{{ c.views|milhar }}</td><td>{{ c.likes|milhar }}</td><td>{{ c.comentarios|milhar }}</td></tr>{% endfor %}</table></div>
+{% else %}<div class="card" style="margin-top:14px">Os números aparecem aqui depois do primeiro Short publicado.</div>{% endif %}
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_corte.html" import lista_videos %}
+{% block corpo %}
+<h1>Início</h1>
+<p class="sub">Mande uma gravação longa de Roblox: saem os Shorts prontos, com legenda, título, descrição e link do jogo.</p>
+{% if presos %}<div class="faixa teste">🔒 <b>{{ presos }} Short(s) ficaram privados no YouTube.</b> O Google trava em privado os envios de apps sem auditoria. <a href="/canal#auditoria">Veja como resolver</a>.</div>{% endif %}
+{% if passos|rejectattr(0)|list %}<div class="card" style="margin-bottom:22px"><h3>O que falta para publicar sozinho</h3>
+  <ul class="passos">{% for ok, texto, url in passos %}<li>{{ '✅' if ok else '⬜' }} {% if ok %}{{ texto }}{% else %}<a href="{{ url }}">{{ texto }}</a>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+<p><a class="btn principal" href="/enviar" style="font-size:17px;padding:13px 22px">✂️ Enviar vídeo grande</a></p>
+<div class="cards4">
+  <a class="card" href="/cortes" style="text-decoration:none;color:inherit"><div class="num">{{ conta.aguardando }}</div><div class="rot">para aprovar</div></a>
+  <a class="card" href="/cortes?aba=agendados" style="text-decoration:none;color:inherit"><div class="num">{{ conta.aprovado }}</div><div class="rot">agendados</div></a>
+  <a class="card" href="/cortes?aba=publicados" style="text-decoration:none;color:inherit"><div class="num">{{ conta.publicado }}</div><div class="rot">publicados</div></a>
+  <a class="card" href="/resultados" style="text-decoration:none;color:inherit"><div class="num">{{ views|milhar }}</div><div class="rot">views nos Shorts</div></a>
+  {% if conta.erro %}<a class="card" href="/cortes?aba=erro" style="text-decoration:none;color:inherit"><div class="num">{{ conta.erro }}</div><div class="rot">com erro</div></a>{% endif %}
+</div>
+<div class="duas">
+  <div class="card"><h3>Próximos a sair</h3>{% if proximos %}<table>{% for c in proximos %}<tr><td>{{ c.agendado_para|data }}</td><td><a href="/corte/{{ c.id }}">{{ c.titulo }}</a></td></tr>{% endfor %}</table>
+    {% else %}<p class="mini">Nada agendado. Aprove um corte e ele entra na próxima vaga livre.</p>{% endif %}</div>
+  <div class="card"><h3>Últimos vídeos enviados</h3>{% if videos %}{{ lista_videos(videos) }}{% else %}<p class="mini">Você ainda não enviou nenhum vídeo.</p>{% endif %}</div>
+</div>
+{% endblock %}

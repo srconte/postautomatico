@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% from "_corte.html" import cartao, nome_status %}
+{% block corpo %}
+<h1>{{ v.nome }}</h1>
+<p class="sub">{{ v.duracao|mmss }} · {{ v.jogo_nome or 'jogo não informado' }}{% if v.jogo_link %} · <a href="{{ v.jogo_link }}" target="_blank" rel="noopener">abrir jogo</a>{% endif %} · <span class="tag st-{{ v.status }}">{{ nome_status(v.status) }}</span></p>
+{% if v.erro %}<div class="faixa teste">❌ {{ v.erro }}</div>{% endif %}
+{% if v.aviso %}<div class="faixa teste">⚠️ {{ v.aviso }}</div>{% endif %}
+<form method="post" action="/video/{{ v.id }}/acao" style="margin-bottom:18px">
+  {% if cortes|selectattr('status', 'equalto', 'aguardando')|list %}<button class="btn principal" name="acao" value="aprovar_todos">Aprovar todos</button>{% endif %}
+  {% if v.status == 'erro' and tem_original %}<button class="btn principal" name="acao" value="tentar">Tentar de novo</button>{% endif %}
+  <button class="btn cinza" name="acao" value="apagar" onclick="return confirm('Apagar este vídeo e os cortes que ainda não foram publicados?')">Apagar vídeo</button>
+</form>
+{% if cortes %}<div class="cortes">{% for c in cortes %}{{ cartao(c, '/video/' ~ v.id) }}{% endfor %}</div>
+{% elif v.status != 'erro' %}<div class="card">Procurando os melhores momentos. Os cortes aparecem aqui conforme ficam prontos.</div>{% endif %}
+{% if quadro and tem_original and v.largura > v.altura %}
+<h2>Câmera do jogador</h2>
+<div class="card"><p style="margin-top:0">{{ 'A câmera marcada em amarelo vai em cima e o jogo embaixo. Se estiver errada, arraste um novo quadrado em volta do rosto.' if v.facecam else 'Não achei câmera neste vídeo. Se tiver, arraste um quadrado em volta do rosto: ela vai em cima e o jogo embaixo.' }}</p>
+  <div class="camera" id="cam"><img src="{{ previa(quadro) }}" alt="Imagem do vídeo"><div id="caixa" hidden></div></div>
+  <form method="post" action="/video/{{ v.id }}/camera" style="margin-top:12px">
+    {% for k in 'xywh' %}<input type="hidden" name="{{ k }}" id="c{{ k }}" value="{{ v.facecam.get(k, 0) }}">{% endfor %}
+    <button class="btn principal" name="acao" value="salvar">Salvar câmera e refazer os cortes</button>
+    {% if v.facecam %}<button class="btn cinza" name="acao" value="sem">Não usar câmera</button>{% endif %}</form></div>
+<script>
+(function(){
+  const c=document.getElementById('cam'), b=document.getElementById('caixa'), i=k=>document.getElementById('c'+k); let a=null;
+  const pinta=()=>{b.hidden=!(+i('w').value); for(const [k,p] of [['x','left'],['y','top'],['w','width'],['h','height']]) b.style[p]=100*i(k).value+'%';};
+  const ponto=e=>{const r=c.getBoundingClientRect(); return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height].map(v=>Math.min(1,Math.max(0,v)));};
+  c.onpointerdown=e=>{a=ponto(e); c.setPointerCapture(e.pointerId); window.recarregar=false;};
+  c.onpointermove=e=>{if(!a) return; const p=ponto(e); i('x').value=Math.min(a[0],p[0]); i('y').value=Math.min(a[1],p[1]); i('w').value=Math.abs(a[0]-p[0]); i('h').value=Math.abs(a[1]-p[1]); pinta();};
+  c.onpointerup=()=>a=null; pinta();
+})();
+</script>{% endif %}
+{% endblock %}

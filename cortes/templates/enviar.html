@@ -1,0 +1,86 @@
+{% extends "base.html" %}{% from "_corte.html" import lista_videos %}
+{% block corpo %}
+<h1>Enviar vídeo grande</h1>
+<p class="sub">O sistema acha os melhores momentos, corta em Shorts e escreve título, descrição e hashtags com o link do jogo.</p>
+<form id="envio" class="card" style="max-width:820px">
+  <label class="solta" id="solta"><input type="file" id="arquivo" accept="video/*,{{ formatos }}">
+    <b id="escolhido" style="font-size:17px">Clique para escolher o vídeo ou arraste para cá</b><br>
+    <span class="mini">MP4, MOV ou MKV, até {{ livre|gb }}. Se a internet cair, escolha o mesmo arquivo de novo: continua de onde parou.</span></label>
+  <div class="duas" style="gap:14px">
+    <div><label for="jogo_link">Link do jogo no Roblox</label>
+      <input type="text" id="jogo_link" name="jogo_link" list="jogos" placeholder="https://www.roblox.com/games/…" autocomplete="off">
+      <datalist id="jogos">{% for j in jogos %}<option value="{{ j.link }}">{{ j.nome }}</option>{% endfor %}</datalist></div>
+    <div><label for="jogo_nome">Nome do jogo <small>(preenche sozinho pelo link)</small></label>
+      <input type="text" id="jogo_nome" name="jogo_nome" maxlength="60" placeholder="Ex.: Blox Fruits"></div>
+  </div>
+  <label for="obs">O que tem de bom no vídeo? <small>(opcional, ajuda muito)</small></label>
+  <textarea id="obs" name="obs" maxlength="2000" placeholder="Ex.: aos 12 min quase perco tudo; no final acho a fruta rara; meu amigo se chama Leo no vídeo"></textarea>
+  <details style="margin-top:14px"><summary><b>Mais opções</b> <span class="mini">(quantidade, tamanho, formato, legenda)</span></summary>
+  <div class="duas" style="gap:14px">
+    <div><label for="quantidade">Quantos cortes</label><select id="quantidade" name="quantidade"><option value="0">A IA decide</option>{% for n in (3, 5, 8, 10, 15, 20) %}<option>{{ n }}</option>{% endfor %}</select></div>
+    <div><label for="tamanho_corte">Tamanho de cada um</label><select id="tamanho_corte" name="tamanho_corte"><option value="curto">Curto (12 a 28 s)</option><option value="medio" selected>Médio (18 a 45 s)</option><option value="longo">Longo (30 a 75 s)</option></select></div>
+    <div><label for="layout">Formato</label><select id="layout" name="layout"><option value="auto">Automático</option>{% for k, n in LAYOUTS.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></div>
+    <div><label for="credito">Quem gravou <small>(só se não foi você)</small></label><input type="text" id="credito" name="credito" maxlength="200" placeholder="@canal que autorizou"></div>
+  </div>
+  <label class="switch"><input type="checkbox" name="legendas" value="1" {{ 'checked' if s.legendas }}> Legenda animada</label>
+  <label class="switch"><input type="checkbox" name="pular_parado" value="1" checked> Pular as partes paradas dentro do corte</label>
+  </details>
+  <p class="mini">Use gravação sua. Corte de vídeo de outro canal pode gerar strike por direitos autorais, e o YouTube não monetiza conteúdo reaproveitado nem com autorização.</p>
+  <button class="btn principal" id="botao" style="font-size:16px;padding:12px 22px">Enviar e cortar</button>
+  <div id="andamento" hidden style="margin-top:14px"><div class="prog-barra"><div id="barra"></div></div><p id="texto" class="prog-etapa" role="status"></p></div>
+  <p id="problema" class="erro" role="alert"></p>
+</form>
+{% if videos %}<h2>Vídeos enviados</h2><div class="card">{{ lista_videos(videos) }}</div>
+<p class="mini">O vídeo grande sai da VPS 3 dias depois de os cortes ficarem prontos.</p>{% endif %}
+<script>
+window.recarregar=false;
+const $=id=>document.getElementById(id), f=$('envio'), PEDACO=8*1024*1024; let enviando=false;
+const mb=n=>n>=1073741824?(n/1073741824).toFixed(1)+' GB':Math.round(n/1048576)+' MB';
+const mostrar=()=>{const a=$('arquivo').files[0]; if(a) $('escolhido').textContent=a.name+' ('+mb(a.size)+')';};
+$('arquivo').onchange=mostrar;
+['dragover','dragleave','drop'].forEach(t=>$('solta').addEventListener(t,e=>{e.preventDefault();$('solta').classList.toggle('em-cima',t==='dragover');
+  if(t==='drop'&&e.dataTransfer.files.length){$('arquivo').files=e.dataTransfer.files;mostrar();}}));
+$('jogo_link').addEventListener('change',async()=>{
+  $('problema').textContent=''; if(!$('jogo_link').value.trim()) return;
+  try{const r=await (await fetch('/jogo?link='+encodeURIComponent($('jogo_link').value))).json();
+    if(r.erro) $('problema').textContent=r.erro; else {$('jogo_link').value=r.link; if(r.nome) $('jogo_nome').value=r.nome;}}catch(_){}
+});
+// identifica o arquivo para retomar o envio (nome + tamanho + data)
+function chave(t){let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677);}
+  return ((a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0'));}
+const espera=ms=>new Promise(r=>setTimeout(r,ms));
+const form=o=>{const d=new FormData();for(const k in o)d.append(k,o[k]);return d;};
+window.addEventListener('beforeunload',e=>{if(enviando) e.preventDefault();});
+f.onsubmit=async e=>{
+  e.preventDefault(); const a=$('arquivo').files[0]; $('problema').textContent='';
+  if(!a){$('problema').textContent='Escolha o vídeo primeiro.';return;}
+  $('botao').disabled=true; $('andamento').hidden=false; enviando=true;
+  try{
+    const k=chave(a.name+'|'+a.size+'|'+a.lastModified);
+    let r=await (await fetch('/envio/inicio',{method:'POST',body:form({nome:a.name,tamanho:a.size,chave:k})})).json();
+    if(r.erro) throw new Error(r.erro);
+    let pos=r.pos, falhas=0; const t0=Date.now(), p0=pos;
+    while(pos<a.size){
+      try{
+        const x=await fetch('/envio/'+k+'?pos='+pos,{method:'PUT',body:a.slice(pos,pos+PEDACO)});
+        if(!x.ok&&x.status!==409) throw new Error('HTTP '+x.status);
+        pos=(await x.json()).pos; falhas=0;
+      }catch(erro){
+        if(++falhas>30) throw new Error('A conexão caiu várias vezes. Clique em Enviar de novo: continua de onde parou.');
+        $('texto').textContent='Conexão instável, tentando de novo…'; await espera(Math.min(15000,1000*falhas));
+        try{const v=await (await fetch('/envio/inicio',{method:'POST',body:form({nome:a.name,tamanho:a.size,chave:k})})).json(); if(v.pos!==undefined) pos=v.pos;}catch(_){}
+        continue;
+      }
+      const vel=(pos-p0)/((Date.now()-t0)/1000), falta=vel>0?Math.ceil((a.size-pos)/vel/60):0;
+      $('barra').style.width=(100*pos/a.size)+'%';
+      $('texto').textContent='Enviando: '+mb(pos)+' de '+mb(a.size)+(falta?' · faltam uns '+falta+' min':'')+'. Não feche esta página.';
+    }
+    $('texto').textContent='Conferindo o vídeo…';
+    const d=new FormData(f); d.append('nome',a.name); d.append('tamanho',a.size);
+    r=await (await fetch('/envio/'+k+'/fim',{method:'POST',body:d})).json();
+    if(r.erro) throw new Error(r.erro);
+    enviando=false; location.href=r.ir;
+  }catch(erro){ enviando=false; $('problema').textContent=erro.message; $('botao').disabled=false; $('andamento').hidden=true; }
+};
+</script>
+{% endblock %}

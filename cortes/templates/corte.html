@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% macro tempo(t) %}{{ '%d:%04.1f'|format(t // 60, t % 60) }}{% endmacro %}
+{% block corpo %}
+<p><a href="/video/{{ c.video_id }}">← Voltar para o vídeo</a></p>
+<h1>Editar corte</h1><p class="sub">{{ c.motivo }}</p>
+{% if c.erro %}<div class="faixa teste">❌ {{ c.erro }}</div>{% endif %}
+<form method="post" action="/corte/{{ c.id }}">
+<div class="duas editar">
+  <div>{% if c.arquivo %}<video controls playsinline preload="metadata" src="{{ previa(c.arquivo) }}" style="width:100%;border-radius:12px;background:#000"></video>{% else %}<div class="card">O vídeo aparece aqui quando ficar pronto.</div>{% endif %}
+    <h3>Como fica a descrição</h3><pre class="previa">{{ descricao_final }}</pre>
+    <p class="mini">Em Shorts o YouTube não deixa o link clicável, por isso o nome do jogo também aparece no vídeo.</p></div>
+  <div class="card">
+    <label for="titulo">Título</label><input type="text" id="titulo" name="titulo" value="{{ c.titulo }}" maxlength="100" required>
+    <label for="descricao">Descrição <small>(link e hashtags entram sozinhos)</small></label><textarea id="descricao" name="descricao">{{ c.descricao }}</textarea>
+    <div class="duas" style="gap:14px"><div><label for="jogo_nome">Nome do jogo</label><input type="text" id="jogo_nome" name="jogo_nome" value="{{ c.jogo_nome }}" maxlength="60"></div>
+      <div><label for="jogo_link">Link do jogo</label><input type="text" id="jogo_link" name="jogo_link" value="{{ c.jogo_link }}"></div></div>
+    <label for="hashtags">Hashtags</label><input type="text" id="hashtags" name="hashtags" value="{{ c.hashtags|join(' ') }}">
+    <div class="duas" style="gap:14px"><div><label for="quando">Quando sai <small>(vazio = próxima vaga)</small></label><input type="datetime-local" id="quando" name="quando" value="{{ quando }}"></div>
+      <div><label for="credito">Quem gravou <small>(se não foi você)</small></label><input type="text" id="credito" name="credito" value="{{ c.credito }}"></div></div>
+    <h3 style="margin-top:26px">Vídeo <small class="mini">{{ 'mudar algo daqui monta o corte de novo' if tem_original else 'o original já saiu do servidor: esta parte não muda mais' }}</small></h3>
+    <fieldset style="border:0;padding:0;margin:0" {{ 'disabled' if not tem_original }}>
+    <label for="gancho">Frase na tela, no começo</label><input type="text" id="gancho" name="gancho" value="{{ c.gancho }}" maxlength="60">
+    <div class="duas" style="gap:14px"><div><label for="inicio">Começa em <small>(tempo do vídeo grande)</small></label><input type="text" id="inicio" name="inicio" value="{{ tempo(c.inicio) }}"></div>
+      <div><label for="fim">Termina em</label><input type="text" id="fim" name="fim" value="{{ tempo(c.fim) }}"></div>
+      <div><label for="layout">Formato</label><select id="layout" name="layout">{% for k, n in LAYOUTS.items() %}{% if k != 'facecam' or (v and v.facecam) %}<option value="{{ k }}" {{ 'selected' if c.layout == k }}>{{ n }}</option>{% endif %}{% endfor %}</select></div>
+      <div><label for="foco_x">Mostrar mais: esquerda ↔ direita</label><input type="range" id="foco_x" name="foco_x" min="0" max="1" step="any" value="{{ c.foco_x }}"></div></div>
+    <label class="switch"><input type="checkbox" name="legendas" value="1" {{ 'checked' if c.legendas }}> Legenda animada</label>
+    <label class="switch"><input type="checkbox" name="abrir_pelo_climax" value="1" {{ 'checked' if c.abrir_pelo_climax }}> Abrir mostrando o melhor momento</label>
+    <label class="switch"><input type="checkbox" name="pular_parado" value="1" {{ 'checked' if c.pular_parado }}> Pular partes paradas</label>
+    </fieldset>
+    {% if not tem_original %}{% for k in ('gancho', 'inicio', 'fim', 'layout', 'foco_x') %}<input type="hidden" name="{{ k }}" value="{{ c[k] }}">{% endfor %}{% for k in ('legendas', 'abrir_pelo_climax', 'pular_parado') %}<input type="hidden" name="{{ k }}" value="{{ c[k] }}">{% endfor %}{% endif %}
+    <div style="margin-top:20px"><button class="btn principal" name="acao" value="aprovar">Salvar e aprovar</button> <button class="btn cinza" name="acao" value="salvar">Só salvar</button></div>
+  </div>
+</div></form>
+<form method="post" action="/corte/{{ c.id }}/acao" style="margin-top:14px"><input type="hidden" name="volta" value="/corte/{{ c.id }}">
+  {% if c.arquivo and c.status in ('aguardando', 'aprovado', 'erro') %}<button class="btn cinza" name="acao" value="agora" onclick="return confirm('Publicar agora no YouTube?')">Publicar agora</button>{% endif %}
+  <button class="btn cinza" name="acao" value="rejeitar" onclick="return confirm('Apagar este corte?')">Apagar corte</button></form>
+<script>document.querySelector('form').addEventListener('input',()=>window.recarregar=false);</script>
+{% endblock %}

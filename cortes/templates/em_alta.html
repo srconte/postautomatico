@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>Em alta no Roblox</h1>
+<p class="sub">O que está funcionando agora, para você decidir o que gravar. A IA também usa isto para escolher cortes e títulos.</p>
+<form method="post" action="/em-alta" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Pesquisando…'"><button class="btn principal">Atualizar agora</button>
+<span class="mini">{{ 'Atualizado em ' ~ r.quando|data if r.quando else 'Ainda não pesquisei.' }} Atualiza sozinho todo dia de manhã.</span></form>
+{% for a in r.avisos %}<div class="faixa teste" style="margin-top:12px">⚠️ {{ a }}</div>{% endfor %}
+{% if r.ideias %}<h2>Ideias para gravar</h2><div class="grid">{% for i in r.ideias %}<div class="card"><span class="tag">{{ i.jogo }}</span><p>{{ i.ideia }}</p><p class="mini"><b>Frase de abertura:</b> {{ i.gancho }}<br><b>Por quê:</b> {{ i.por_que }}</p></div>{% endfor %}</div>{% endif %}
+{% if r.padroes %}<h2>O que se repete nos mais vistos</h2><div class="card"><ul>{% for p in r.padroes %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="duas">
+{% if r.shorts %}<div><h2>Shorts mais vistos na semana</h2><div class="card rolagem"><table>{% for x in r.shorts %}<tr><td><a href="{{ x.link }}" target="_blank" rel="noopener">{{ x.titulo }}</a><br><span class="mini">{{ x.canal }} · {{ x.segundos }} s</span></td><td style="white-space:nowrap">{{ x.views|milhar }}</td></tr>{% endfor %}</table></div></div>{% endif %}
+{% if r.jogos %}<div><h2>Jogos com mais gente agora</h2><div class="card rolagem"><table>{% for j in r.jogos %}<tr><td><a href="{{ j.link }}" target="_blank" rel="noopener">{{ j.nome }}</a></td><td style="white-space:nowrap">{{ j.jogando|milhar }}</td></tr>{% endfor %}</table></div></div>{% endif %}
+</div>
+{% endblock %}

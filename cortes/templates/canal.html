@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>Canal do YouTube</h1><p class="sub">Próxima vaga livre: {{ vaga }}</p>
+<div class="duas">
+<div class="card"><h3>Conexão</h3>
+  <form method="post" action="/canal/conexao">
+  {% if s.youtube_refresh_token and not s.canal_confirmado %}
+    <div class="faixa teste">O canal conectado é <b>{{ s.youtube_canal or 'sem nome' }}</b>, que veio do sistema antigo. É nele que os Shorts de Roblox devem sair?</div>
+    <button class="btn principal" name="acao" value="conectar">Conectar o canal de Roblox</button>
+    <button class="btn cinza" name="acao" value="confirmar">Sim, usar este mesmo</button>
+  {% elif s.youtube_refresh_token %}
+    <div class="faixa ok">Conectado: <b>{{ s.youtube_canal or 'sem nome' }}</b></div>
+    <button class="btn cinza" name="acao" value="conectar">Trocar de canal</button>
+    <button class="btn cinza" name="acao" value="desconectar" onclick="return confirm('Desconectar o canal?')">Desconectar</button>
+  {% else %}<p>Você entra na conta Google do canal, digita um código e clica em Permitir.</p>
+    <button class="btn principal" name="acao" value="conectar">Conectar YouTube</button>{% endif %}
+  <details style="margin-top:18px" {{ 'open' if not (s.youtube_client_id and s.youtube_client_secret) }}><summary><b>App do Google</b> {{ '(configurado)' if s.youtube_client_id and s.youtube_client_secret else '(falta configurar)' }}</summary>
+    <ol style="line-height:1.7;font-size:14px"><li><b>console.cloud.google.com</b> → crie um projeto → <b>Biblioteca</b> → <b>YouTube Data API v3</b> → Ativar.</li>
+      <li><b>Tela de consentimento OAuth</b> → Externo → <b>Publicar aplicativo</b> (em modo Teste o login vence em 7 dias).</li>
+      <li><b>Credenciais → ID do cliente OAuth</b> → tipo <b>TVs e dispositivos de entrada limitada</b>.</li></ol>
+    <label for="cid">ID do cliente</label><input type="text" id="cid" name="youtube_client_id" placeholder="{{ s.youtube_client_id or '….apps.googleusercontent.com' }}">
+    <label for="cs">Chave secreta</label><input type="password" id="cs" name="youtube_client_secret" autocomplete="off" placeholder="{{ 'salva (cole outra para trocar)' if s.youtube_client_secret else 'GOCSPX-…' }}">
+    <p><button class="btn cinza" name="acao" value="conectar">Salvar e conectar</button> <button class="btn cinza" name="acao" value="conectar_web">Conectar com app do tipo “Aplicativo da Web”</button></p></details></form>
+  <details><summary class="mini">O navegador abriu uma página de erro “localhost”?</summary><form method="post" action="/canal/codigo"><label for="end">Cole aqui o endereço dessa página</label><input type="text" id="end" name="endereco"><button class="btn cinza" style="margin-top:8px">Concluir</button></form></details>
+  <h3 id="auditoria" style="margin-top:22px">🔒 Os vídeos saem como privados?</h3>
+  <p class="mini" style="font-size:14px">O Google trava em privado os envios de projetos novos até uma auditoria gratuita. Peça em <a href="https://support.google.com/youtube/contact/yt_api_form" target="_blank" rel="noopener">YouTube API Services: Audit and Quota Extension Form</a>. Enquanto não aprova, baixe o corte pelo painel (botão de três pontos no vídeo) e poste pelo celular.{% if presos %} <b>Hoje há {{ presos }} nessa situação.</b>{% endif %}</p>
+</div>
+<form method="post" action="/canal" class="card"><h3>Publicação</h3>
+  <fieldset style="border:1px solid var(--borda);border-radius:8px;padding:10px 14px"><legend><b>Seus vídeos são feitos para crianças?</b></legend>
+    <label class="switch"><input type="radio" name="publico" value="geral" {{ 'checked' if s.publico == 'geral' }}> Não, são para o público geral</label>
+    <label class="switch"><input type="radio" name="publico" value="criancas" {{ 'checked' if s.publico == 'criancas' }}> Sim, são feitos para crianças</label>
+    <p class="mini">O YouTube obriga a responder, e a responsabilidade legal é sua. Se o canal fala direto com crianças, a resposta é sim. <a href="https://support.google.com/youtube/answer/9528076?hl=pt-BR" target="_blank" rel="noopener">Como decidir</a></p></fieldset>
+  <label for="horarios">Horários dos Shorts, todos os dias</label><input type="text" id="horarios" name="horarios" value="{{ s.horarios }}">
+  <p class="mini">Um Short por horário. Comece com 3 e veja em Resultados qual rende mais.</p>
+  <label for="privacidade">Visibilidade</label><select id="privacidade" name="privacidade">{% for k, n in [('public', 'Público'), ('unlisted', 'Não listado'), ('private', 'Privado')] %}<option value="{{ k }}" {{ 'selected' if s.youtube_privacidade == k }}>{{ n }}</option>{% endfor %}</select>
+  <label for="hashtags_base">Hashtags de todos os vídeos</label><input type="text" id="hashtags_base" name="hashtags_base" value="{{ s.hashtags_base }}">
+  <label for="rodape">Texto fixo no fim da descrição</label><textarea id="rodape" name="rodape" placeholder="Ex.: Entra no meu grupo do Roblox: …">{{ s.rodape }}</textarea>
+  <button class="btn principal" style="margin-top:14px">Salvar</button></form>
+</div>
+{% endblock %}

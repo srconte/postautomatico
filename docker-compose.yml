@@ -1,7 +1,10 @@
 # Feito para conviver com outros projetos na mesma VPS:
 # - não usa as portas 80/443 (o Caddy só sobe se você pedir: --profile https)
 # - limite de CPU e memória para nunca deixar os outros projetos lentos
-# - nomes próprios (projeto "e10post"), sem mexer em containers/redes de outros
+# - nomes próprios, sem mexer em containers/redes de outros
+#
+# O projeto continua se chamando "e10post" de propósito: assim "docker compose up" SUBSTITUI o sistema antigo.
+# Com outro nome, o antigo continuaria rodando e postando.
 
 name: e10post
 
@@ -11,9 +14,7 @@ services:
     restart: unless-stopped
     env_file: .env
     volumes:
-      - ./data:/app/data          # banco + imagens/vídeos gerados + configurações do painel
-      - ./config:/app/config      # valores de fábrica
-      - ./assets:/app/assets      # fontes, músicas padrão
+      - ./data:/app/data          # banco, vídeos, cortes e configurações do painel
     ports:
       # Porta do painel. Padrão: 8010 (troque E10_PORTA no .env se estiver ocupada)
       - "${E10_PORTA:-8010}:8000"

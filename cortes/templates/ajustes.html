@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% macro chave(nome, rotulo, valor, dica) %}<label for="{{ nome }}">{{ rotulo }} {% if valor %}<span class="selo-ok">salva</span>{% else %}<span class="selo-falta">falta</span>{% endif %}</label>
+<input type="password" id="{{ nome }}" name="{{ nome }}" autocomplete="off" placeholder="{{ 'termina em ' ~ valor[-4:] ~ ' (cole outra para trocar)' if valor else dica }}">{% endmacro %}
+{% macro marcar(nome, rotulo, ligado) %}<label class="switch"><input type="checkbox" name="{{ nome }}" value="1" {{ 'checked' if ligado }}> {{ rotulo }}</label>{% endmacro %}
+{% block corpo %}
+<h1>Configurações</h1><p class="sub">As chaves salvas no sistema antigo continuam valendo.</p>
+<div class="duas">
+<form method="post" action="/ajustes" class="card">
+  {{ marcar('modo_teste', '🧪 Modo teste (nada sai no YouTube)', s.modo_teste) }}
+  {{ marcar('aprovar_cortes', 'Eu aprovo cada corte antes de publicar', s.aprovar_cortes) }}
+  <h3 style="margin-top:22px">Visual dos cortes</h3>
+  {{ marcar('legendas', 'Legenda animada', s.legendas) }}{{ marcar('efeitos', 'Edição extra: zoom, efeitos sonoros e abertura com o melhor momento', s.efeitos) }}{{ marcar('mostrar_jogo', 'Mostrar o nome do jogo na tela', s.mostrar_jogo) }}
+  <label for="cor">Cor da palavra em destaque</label><input type="color" id="cor" name="cor_destaque" value="{{ s.cor_destaque }}">
+  <h3 style="margin-top:22px">Inteligência artificial</h3>
+  {{ chave('anthropic_api_key', 'Claude: escolhe os cortes e escreve', s.anthropic_api_key, 'sk-ant-…') }}
+  {{ chave('openai_api_key', 'OpenAI: transcreve a fala com o tempo de cada palavra', s.openai_api_key, 'sk-…') }}
+  {{ chave('gemini_api_key', 'Gemini: reserva grátis dos dois e tendências', s.gemini_api_key, 'AIza…') }}
+  <label for="modo_ia">Capricho do Claude</label><select id="modo_ia" name="modo_ia">{% for k, n in [('economico', 'Econômico'), ('equilibrado', 'Equilibrado'), ('maximo', 'Máximo (mais caro)')] %}<option value="{{ k }}" {{ 'selected' if s.modo_ia == k }}>{{ n }}</option>{% endfor %}</select>
+  <label for="transcricao">Quem transcreve</label><select id="transcricao" name="transcricao">{% for k, n in [('auto', 'OpenAI, e Gemini se ela falhar'), ('openai', 'Só OpenAI (cerca de US$ 0,36 por hora de vídeo)'), ('gemini', 'Só Gemini (grátis, legenda por frase)'), ('nao', 'Ninguém (sem legenda)')] %}<option value="{{ k }}" {{ 'selected' if s.transcricao == k }}>{{ n }}</option>{% endfor %}</select>
+  <button class="btn principal" style="margin-top:18px">Salvar</button></form>
+<div>
+  <div class="card"><h3>As IAs estão funcionando?</h3>
+    <form method="post" action="/ajustes/testar">{% for k, n in [('claude', 'Claude'), ('openai', 'Transcrição'), ('gemini', 'Gemini')] %}<button class="btn cinza" name="qual" value="{{ k }}">Testar {{ n }}</button>{% endfor %}</form>
+    {% for i in uso.ias %}<p class="mini" style="font-size:14px">{{ '✅' if i.ok else '❌' }} <b>{{ i.nome }}</b>: {{ i.chamadas }} usos, US$ {{ '%.2f'|format(i.custo) }}{% if not i.ok %}<br><span class="erro">{{ i.erro[:240] }}</span>{% endif %}</p>{% endfor %}
+    <p>Gasto nos últimos 30 dias: <b>US$ {{ '%.2f'|format(uso.total) }}</b> <span class="mini">(estimativa; a fatura vale mais)</span></p></div>
+  <div class="card" style="margin-top:16px"><h3>Espaço na VPS</h3><p>Livre: <b>{{ livre|gb }}</b> de {{ total|gb }}. Vídeos e cortes ocupam {{ usado|gb }}.</p>
+    <p class="mini">Todo dia, às 4h10, saem os cortes publicados e os vídeos grandes prontos há mais de 3 dias.</p>
+    {% if antigos > 1048576 %}<form method="post" action="/ajustes/limpar-antigos"><p>O sistema antigo da E10 ainda ocupa <b>{{ antigos|gb }}</b>.</p><button class="btn cinza" onclick="return confirm('Apagar de vez as artes e os vídeos do sistema antigo da E10? Não dá para desfazer.')">Apagar arquivos da E10</button></form>{% endif %}</div>
+</div></div>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% from "_corte.html" import cartao %}
+{% block corpo %}
+<h1>Cortes</h1><p class="sub">Aprovou, entra na próxima vaga livre: {{ s.lista_horarios|join(', ') }}.</p>
+<div class="abas">{% for k, n, q in abas %}<a href="/cortes?aba={{ k }}" class="{{ 'ativo' if k == aba }}">{{ n }} ({{ q }})</a>{% endfor %}</div>
+{% if cortes %}<div class="cortes">{% for c in cortes %}{{ cartao(c, '/cortes?aba=' ~ aba) }}{% endfor %}</div>
+{% else %}<div class="card">Nada aqui agora. <a href="/enviar">Enviar um vídeo</a></div>{% endif %}
+{% endblock %}

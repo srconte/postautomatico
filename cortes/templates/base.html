@@ -1,0 +1,47 @@
+<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ titulo }} · Cortes Roblox</title>
+<link rel="stylesheet" href="/static/painel.css?v={{ versao_css }}"></head>
+<body>
+<nav>
+  <div class="logo">Cortes Roblox<small>{{ s.youtube_canal if s.canal_confirmado and s.youtube_canal else 'YouTube Shorts' }}</small></div>
+  {% for url, chave, nome in [('/', 'inicio', '🏠 Início'), ('/enviar', 'enviar', '✂️ Enviar vídeo'), ('/cortes', 'cortes', '🎬 Cortes'), ('/em-alta', 'em_alta', '🔥 Em alta'), ('/resultados', 'resultados', '📈 Resultados'), ('/canal', 'canal', '📺 Canal do YouTube'), ('/ajustes', 'ajustes', '⚙️ Configurações')] %}
+  <a href="{{ url }}" class="{{ 'ativo' if menu == chave }}">{{ nome }}</a>{% endfor %}
+</nav>
+<main>
+  {% if s.modo_teste %}<div class="faixa teste">🧪 <b>Modo teste ligado:</b> os cortes são criados, mas nada sai no YouTube. Desligue em <a href="/ajustes">Configurações</a>.</div>
+  {% elif falta %}<div class="faixa teste">⏸️ <b>Nada está sendo publicado:</b> {{ falta }} em <a href="/canal">Canal do YouTube</a>.</div>{% endif %}
+  <div id="progresso" class="progresso" hidden>
+    <div class="prog-topo"><b id="prog-titulo"></b><span id="prog-tempo"></span></div>
+    <div class="prog-barra"><div id="prog-cheio"></div></div>
+    <div class="prog-etapa"><span id="prog-etapa"></span> <small id="prog-detalhe"></small></div>
+  </div>
+  {% if msg %}<div class="faixa {{ 'teste' if msg[:1] in '❌⚠' else 'ok' }}" role="status">{{ msg }}</div>{% endif %}
+  {% block corpo %}{% endblock %}
+</main>
+<script>
+(function(){
+  const el=id=>document.getElementById(id), caixa=el('progresso');
+  const tempo=s=>s>=60?Math.floor(s/60)+' min':s+' s';
+  let titulo=null;
+  async function olhar(){
+    let e; try{ e=await (await fetch('/progresso',{cache:'no-store'})).json(); }catch(_){ return setTimeout(olhar,6000); }
+    const recente=e.fim && Date.now()/1000-e.fim<60;
+    caixa.hidden=!(e.ativo||(e.titulo&&recente)||e.fila);
+    if(!caixa.hidden){
+      caixa.classList.toggle('feito',!e.ativo);
+      el('prog-titulo').textContent=(e.ativo?'⏳ ':'')+(e.titulo||'Na fila');
+      el('prog-cheio').style.width=(e.porcentagem||0)+'%';
+      el('prog-cheio').style.background=!e.ativo&&(e.etapa||'').startsWith('❌')?'#d9364a':'';
+      el('prog-etapa').textContent=e.etapa||''; el('prog-detalhe').textContent=e.detalhe?'· '+e.detalhe:'';
+      el('prog-tempo').textContent=(e.porcentagem||0)+'%'+(e.segundos?' · '+tempo(e.segundos):'')+(e.fila?' · mais '+e.fila+' na fila':'');
+    }
+    // terminou uma tarefa: mostra o resultado, mas sem apagar o que você está escrevendo
+    const agora=e.ativo?e.titulo+e.inicio:'';
+    if(titulo&&agora!==titulo&&window.recarregar!==false&&![...document.querySelectorAll('video')].some(v=>!v.paused)) return location.replace(location.pathname+(location.search.replace(/([?&])msg=[^&]*/,'$1')||''));
+    titulo=agora; setTimeout(olhar,e.ativo?2000:6000);
+  }
+  olhar();
+})();
+</script>
+</body></html>

@@ -1,0 +1,8 @@
+# os vídeos e as chaves ficam fora da imagem (a pasta data entra por volume)
+data/
+.env
+.git/
+.venv/
+tests/
+**/__pycache__/
+.pytest_cache/

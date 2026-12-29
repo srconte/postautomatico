@@ -1,0 +1,27 @@
+{% macro nome_status(st) %}{{ {'na_fila': 'na fila', 'criando': 'montando', 'analisando': 'procurando cortes', 'cortando': 'montando cortes', 'pronto': 'pronto', 'erro': 'com erro', 'aguardando': 'para aprovar', 'aprovado': 'agendado', 'publicando': 'enviando', 'publicado': 'publicado'}[st] }}{% endmacro %}
+{% macro cartao(c, volta) %}
+<div class="card corte">
+  {% if c.arquivo %}<video controls preload="none" playsinline src="{{ previa(c.arquivo) }}" {% if c.capa %}poster="{{ previa(c.capa) }}"{% endif %}></video>
+  {% elif c.capa %}<img src="{{ previa(c.capa) }}" alt="" style="width:100%;border-radius:8px">
+  {% else %}<div class="vazio">{{ 'Não deu para montar' if c.status == 'erro' else 'Aparece aqui quando ficar pronto' }}</div>{% endif %}
+  <h3>{{ c.titulo }}</h3>
+  <div><span class="nota" title="Chance de viralizar, na avaliação da IA">{{ c.nota }}/100</span>
+    <span class="tag st-{{ c.status }}">{{ 'simulado' if c.simulado else nome_status(c.status) }}</span>{% if c.duracao %}<span class="tag">{{ c.duracao|round|int }} s</span>{% endif %}</div>
+  {% if c.status == 'aprovado' %}<p class="mini">📅 {{ c.agendado_para|data }}</p>{% endif %}
+  {% if c.status == 'publicado' and not c.simulado %}<p class="mini">{{ c.publicado_em|data }} · {{ c.views|milhar }} views · <a href="{{ c.link }}" target="_blank" rel="noopener">ver no YouTube</a></p>{% endif %}
+  {% if c.motivo and c.status in ('aguardando', 'na_fila', 'criando') %}<p class="mini">{{ c.motivo }}</p>{% endif %}
+  {% if c.erro %}<p class="erro">{{ c.erro }}</p>{% endif %}
+  <form class="acoes" method="post" action="/corte/{{ c.id }}/acao"><input type="hidden" name="volta" value="{{ volta }}">
+    {% if c.arquivo and (c.status in ('aguardando', 'erro') or c.simulado) %}<button class="btn principal" name="acao" value="aprovar">Aprovar</button>{% endif %}
+    {% if c.status == 'aprovado' %}<button class="btn cinza" name="acao" value="agora">Publicar agora</button>{% endif %}
+    {% if c.status == 'erro' and not c.arquivo %}<button class="btn principal" name="acao" value="refazer">Tentar de novo</button>{% endif %}
+    {% if c.status != 'publicado' or c.simulado %}<a class="btn cinza" href="/corte/{{ c.id }}">Editar</a>
+    <button class="btn cinza" name="acao" value="rejeitar" onclick="return confirm('Apagar este corte?')">Apagar</button>{% endif %}
+  </form>
+</div>
+{% endmacro %}
+{% macro lista_videos(videos) %}
+<div class="rolagem"><table><tr><th>Vídeo</th><th>Jogo</th><th>Duração</th><th>Situação</th></tr>
+{% for v in videos %}<tr><td><a href="/video/{{ v.id }}">{{ v.nome }}</a></td><td>{{ v.jogo_nome or '—' }}</td><td>{{ v.duracao|mmss }}</td>
+<td><span class="tag st-{{ v.status }}">{{ nome_status(v.status) }}</span></td></tr>{% endfor %}</table></div>
+{% endmacro %}
