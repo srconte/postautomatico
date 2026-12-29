@@ -257,7 +257,7 @@ class YouTube:
         for duracao in ("medium", "long"):
             ids += [x["id"]["videoId"] for x in self._ler(
                 "search", part="id", q=busca, type="video", videoDuration=duracao, order="viewCount", relevanceLanguage="pt",
-                maxResults=50, **licenca, publishedAfter=desde.strftime("%Y-%m-%dT%H:%M:%SZ")).get("items", [])
+                regionCode="BR", maxResults=50, **licenca, publishedAfter=desde.strftime("%Y-%m-%dT%H:%M:%SZ")).get("items", [])
                 if x.get("id", {}).get("videoId")]
         return self.detalhes(list(dict.fromkeys(ids)))
 

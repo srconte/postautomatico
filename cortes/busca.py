@@ -19,6 +19,7 @@ import threading
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field
 
@@ -32,6 +33,9 @@ TAMANHO_MAXIMO = 8 * 1024 ** 3
 ESTOQUE = 12         # com você aprovando: com tantos cortes esperando, a busca automática descansa
 DIAS_ESTOQUE = 2     # postando sozinho: mantém Shorts agendados para estes dias
 MAX_POR_DIA = 3      # vídeos baixados por dia no automático (segura o gasto com IA)
+BUSCAS_POR_DIA = 60  # o YouTube dá umas 100 por dia: o resto fica para você e para a página Em alta
+TENTATIVAS_POR_HORA = 5
+ASSUNTOS = ("jogando", "desafio", "com inscritos", "tentei zerar", "terror", "história", "do zero", "brasil")   # palavras que puxam vídeo daqui
 CORTES_POR_VIDEO = 6 # no automático: variedade no canal, em vez de 15 cortes do mesmo vídeo
 BLOQUEIO = "O YouTube bloqueou o download"
 OPCOES = {"quantidade": 0, "tamanho": "medio", "layout": "auto", "legendas": True, "pular_parado": True}
@@ -127,18 +131,35 @@ def procurar(palavras: str = "", dias: int = 30) -> dict:
     achados: dict[str, dict] = {}
     for t in lista:
         achados.update({x["id"]: x for x in yt.gravacoes(t, desde)})
-    for c in canais()[:15]:
-        try:
-            achados.update({x["id"]: x for x in yt.do_canal(c["id"])})
-        except youtube.ErroYouTube as e:
-            log.warning("Canal %s: %s", c["nome"], e)
+    achados.update({x["id"]: x for x in _dos_canais(yt)})
     # os que estão estourando mas ainda dependem de autorização: você pode pedir
     for x in yt.gravacoes(palavras or "roblox", desde, livres=False):
         achados.setdefault(x["id"], x)
-    sobre, meus = yt.sobre_canais(list({x["canal_id"] for x in achados.values()})), {c["id"] for c in canais()}
+    livres, pedir_antes = _separar(yt, list(achados.values()))
+    um_por_canal = list({x["canal_id"]: x for x in reversed(pedir_antes)}.values())[::-1]
+    r = {"quando": db.agora().isoformat(), "palavras": palavras or "em alta: " + ", ".join(lista), "dias": dias,
+         "videos": _misturar(livres)[:40], "pedir": sorted(um_por_canal, key=lambda x: -x["forca"])[:9]}
+    _arquivo().write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+    return r
+
+
+def _dos_canais(yt: youtube.YouTube) -> list[dict]:
+    achados = []
+    for c in canais()[:15]:
+        try:
+            achados += yt.do_canal(c["id"])
+        except youtube.ErroYouTube as e:
+            log.warning("Canal %s: %s", c["nome"], e)
+    return achados
+
+
+def _separar(yt: youtube.YouTube, achados: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(pode usar, precisa pedir ao dono): só gravação brasileira, do mais forte para o mais fraco."""
+    agora = datetime.now(timezone.utc)
+    sobre, meus = yt.sobre_canais(list({x["canal_id"] for x in achados})), {c["id"] for c in canais()}
     em_alta = {j["nome"] for j in radar.dados()["jogos"]}
     livres, pedir_antes = [], []
-    for x in achados.values():
+    for x in achados:
         if not 180 < x["segundos"] <= 4 * 3600 or x["ao_vivo"]:
             continue
         canal = sobre.get(x["canal_id"], {})
@@ -151,11 +172,7 @@ def procurar(palavras: str = "", dias: int = 30) -> dict:
         (livres if x["motivo"] else pedir_antes).append(x)
     for grupo in (livres, pedir_antes):
         grupo.sort(key=lambda x: -x["forca"])
-    um_por_canal = list({x["canal_id"]: x for x in reversed(pedir_antes)}.values())[::-1]
-    r = {"so_br": True, "quando": db.agora().isoformat(), "palavras": palavras or "em alta: " + ", ".join(lista), "dias": dias,
-         "videos": _misturar(livres)[:40], "pedir": sorted(um_por_canal, key=lambda x: -x["forca"])[:9]}
-    _arquivo().write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
-    return r
+    return livres, pedir_antes
 
 
 def _misturar(lista: list[dict]) -> list[dict]:
@@ -221,8 +238,8 @@ class Preferidos(BaseModel):
     ordem: list[int] = Field(description="números dos vídeos que servem, do melhor para o pior; deixe de fora os que não servem")
 
 
-def _preferir(videos: list[dict]) -> list[dict]:
-    """A IA lê título e descrição e põe na frente os que rendem cortes. Sem resposta, vale a força medida."""
+def _preferir(videos: list[dict]) -> list[dict] | None:
+    """A IA lê título e descrição e põe na frente os que rendem cortes. None = não respondeu."""
     try:
         r = gerar_estruturado(
             "Você escolhe gravações longas de Roblox para virar Shorts num canal brasileiro. Servem: gameplay com alguém jogando, "
@@ -234,7 +251,7 @@ def _preferir(videos: list[dict]) -> list[dict]:
         return [videos[i] for i in dict.fromkeys(r.ordem) if 0 <= i < len(videos)]
     except Exception as e:  # noqa: BLE001
         log.warning("A IA não ordenou os vídeos: %s", e)
-        return videos
+        return None
 
 
 def _estado() -> Path:
@@ -304,31 +321,91 @@ def _automatico() -> db.Video | None:
         return None
     if db.fontes_desde(ontem) >= MAX_POR_DIA:
         return None
-    x = _candidato()
-    if not x:
-        _anotar(f"Procurei e não achei vídeo novo liberado de outras pessoas (vão no máximo {POR_PESSOA} por dia de cada uma). Cadastre canais que te autorizam: eles entram na busca na hora.")
-        return None
-    v = pedir(x["id"], auto=True)
-    _anotar(f"Escolhi “{v.nome[:80]}” ({x['por_dia']} views por dia).")
-    return v
-
-
-def _candidato() -> dict | None:
-    r = dados()
-    recente = r.get("so_br") and r["palavras"].startswith("em alta") and r["quando"] > (db.agora() - timedelta(hours=8)).isoformat()
-    if recente:
-        if x := _melhor(r):
-            return x
-        if r["dias"] == 365:
-            return None  # já procurei em tudo há pouco: não gasta a cota do YouTube à toa
-    for dias in ((365,) if recente else (30, 365)):
-        if x := _melhor(procurar(dias=dias)):
-            return x
+    for _ in range(5):
+        x = _candidato()
+        if not x:
+            n = _garimpo()["buscas"]
+            _anotar(f"Continuo procurando vídeo de gente nova: {n} buscas hoje. " + (
+                "Na próxima hora tento com outros jogos e assuntos." if n + 2 <= BUSCAS_POR_DIA else
+                "Cheguei no limite que o YouTube dá por dia e amanhã sigo de onde parei."))
+            return None
+        try:
+            v = pedir(x["id"], auto=True)
+        except ValueError as e:   # saiu do ar ou mudou de licença: esquece esse e tenta o próximo
+            log.info("Piloto: %s não serve mais: %s", x["id"], e)
+            db.marcar_fonte(x["id"])
+            continue
+        _anotar(f"Escolhi “{v.nome[:80]}”, de {x['canal']} ({x['por_dia']} views por dia).")
+        return v
     return None
 
 
-def _melhor(r: dict) -> dict | None:
-    """O melhor vídeo ainda não usado desta busca. Os que a IA recusar não voltam a ser perguntados."""
+def _garimpo() -> dict:
+    """O que o automático já achou e em que ponto da procura parou."""
+    novo = {"videos": [], "dia": "", "buscas": 0, "quentes": 0, "proxima": 0, "canais": ""}
+    try:
+        return {**novo, **json.loads((DIR_DADOS / "garimpo.json").read_text(encoding="utf-8"))}
+    except (FileNotFoundError, json.JSONDecodeError):
+        return novo
+
+
+def _consultas() -> list[tuple[str, int]]:
+    """Tudo o que dá para tentar, do mais recente ao mais antigo: (palavras, quantos dias para trás)."""
+    foco, jogos = settings().busca_palavras, [f"roblox {j['nome']}" for j in radar.dados()["jogos"][:12]]
+    temas = [f"{b} {ASSUNTOS[(i + salto) % len(ASSUNTOS)]}" for salto in (0, 3) for i, b in enumerate(([foco] if foco else []) + jogos)]
+    temas += [f"roblox {a}" for a in ASSUNTOS]
+    return [(t, dias) for dias in (30, 365, 1500) for t in dict.fromkeys(temas)]
+
+
+def _candidato() -> dict | None:
+    """Insiste até achar: primeiro o que sobrou, depois canais cadastrados, depois busca atrás de busca, cada hora com outras
+    palavras. Para quando acha ou quando chega no limite do dia (a cota do YouTube é de umas 100 buscas)."""
+    g, agora = _garimpo(), db.agora()
+    dia = str(datetime.now(ZoneInfo("America/Los_Angeles")).date())   # a cota renova à meia-noite de lá
+    if g["dia"] != dia:
+        g.update(dia=dia, buscas=0, quentes=0)
+    velho = (agora - timedelta(days=10)).isoformat()
+    g["videos"] = [x for x in g["videos"] if x["achado"] > velho and not db.fonte_usada(x["id"])]
+    try:
+        if x := _melhor(g["videos"]):
+            return x
+        yt = youtube.YouTube()
+        if canais() and g["canais"] < (agora - timedelta(hours=6)).isoformat():
+            g["canais"] = agora.isoformat()
+            if _juntar(g, yt, _dos_canais(yt)) and (x := _melhor(g["videos"])):
+                return x
+        quentes, resto = [(t, 30) for t in termos()], _consultas()
+        for _ in range(TENTATIVAS_POR_HORA):
+            if g["buscas"] + 2 > BUSCAS_POR_DIA:
+                break
+            if g["quentes"] < len(quentes):   # todo dia começa pelos jogos do momento
+                palavras, dias = quentes[g["quentes"]]
+                g["quentes"] += 1
+            else:                             # e continua de onde parou ontem
+                palavras, dias = resto[g["proxima"] % len(resto)]
+                g["proxima"] += 1
+            g["buscas"] += 2
+            log.info("Piloto procurando: %s (%d dias)", palavras, dias)
+            if _juntar(g, yt, yt.gravacoes(palavras, datetime.now(timezone.utc) - timedelta(days=dias))) and (x := _melhor(g["videos"])):
+                return x
+        return None
+    finally:
+        (DIR_DADOS / "garimpo.json").write_text(json.dumps(g, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _juntar(g: dict, yt: youtube.YouTube, brutos: list[dict]) -> bool:
+    """Guarda os que são novidade e servem. False = nada novo."""
+    ja = {x["id"] for x in g["videos"]}
+    novos = [x for x in _separar(yt, [x for x in brutos if x["id"] not in ja])[0] if not db.fonte_usada(x["id"])]
+    for x in novos:
+        x["achado"] = db.agora().isoformat()
+        x["descricao"] = x["descricao"][:500]
+    g["videos"] = _misturar(sorted(g["videos"] + novos, key=lambda x: -x["forca"]))[:300]
+    return bool(novos)
+
+
+def _melhor(videos: list[dict]) -> dict | None:
+    """O melhor ainda não usado, variando pessoa e jogo. A IA dá o parecer uma vez só para cada vídeo."""
     hoje, semana, jogos = _usados()
     piloto, cabe = settings().piloto, {}
 
@@ -336,16 +413,18 @@ def _melhor(r: dict) -> dict | None:
         if quem not in cabe:   # a mesma pessoa não passa do limite do dia, nem no download nem na agenda
             cabe[quem] = hoje[quem] < POR_PESSOA and (not piloto or publicador.tem_vaga(DIAS_ESTOQUE, quem))
         return cabe[quem]
-    lista = [x for x in r["videos"] if 240 <= x["segundos"] <= 2700 and not x.get("recusado") and not db.fonte_usada(x["id"])
-             and pode_usar(x) and varia(x["canal_id"])][:15]
-    if not lista:
-        return None
-    bons = _preferir(lista)
-    for x in lista:
-        x["recusado"] = x not in bons
-    _arquivo().write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+    lista = [x for x in videos if 240 <= x["segundos"] <= 2700 and x.get("serve") is not False and pode_usar(x) and varia(x["canal_id"])]
+    while not any(x.get("serve") for x in lista) and (perguntar := [x for x in lista if "serve" not in x][:15]):
+        bons = _preferir(perguntar)
+        if bons is None:   # a IA não respondeu: vale a força medida, sem gravar parecer
+            lista = [{**x, "serve": True, "posto": i} for i, x in enumerate(perguntar)]
+            break
+        postos = {x["id"]: i for i, x in enumerate(bons)}
+        for x in perguntar:
+            x["serve"], x["posto"] = x["id"] in postos, postos.get(x["id"], 99)
     # entre os que a IA aprovou, vai primeiro quem apareceu menos na semana, e depois o jogo que apareceu menos
-    return min(bons, key=lambda x: (semana[x["canal_id"]], jogos[x["jogo_nome"]]), default=None)
+    return min((x for x in lista if x.get("serve")), key=lambda x: (semana[x["canal_id"]], jogos[x["jogo_nome"]], x["posto"], -x["forca"]),
+               default=None)
 
 
 def _usados() -> tuple[Counter, Counter, Counter]:

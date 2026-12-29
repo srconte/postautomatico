@@ -1,8 +1,9 @@
 """Busca no YouTube: só entra o que pode ser usado, com crédito, link do jogo e download de verdade (servidor local)."""
 import functools
 import http.server
+import json
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -177,7 +178,7 @@ def test_piloto_varia_as_pessoas(ia):
     ia["ordem"] = [0, 1, 2, 3]
 
     def escolhe():
-        return busca._melhor({"videos": [dict(v) for v in lista]})["canal_id"]
+        return busca._melhor([dict(v) for v in lista])["canal_id"]
     assert escolhe() == "A"                                 # ninguém apareceu ainda: vai o melhor
     ja_peguei("A")
     assert escolhe() == "C"                                 # B e C nunca apareceram, e o jogo de C também não
@@ -185,16 +186,52 @@ def test_piloto_varia_as_pessoas(ia):
     lista.pop()
     assert escolhe() == "B"
     lista.pop()
-    assert busca._melhor({"videos": lista}) is None         # só sobrou A, que já teve 2 hoje
+    assert busca._melhor(lista) is None         # só sobrou A, que já teve 2 hoje
     assert [v["canal_id"] for v in busca._misturar([x(i, "A") for i in range(6)] + [x(9, "B")])] == list("AAAABAA")
 
 
 def test_piloto_nao_insiste_no_que_a_ia_recusou(ia, yt):
     config.salvar_ajustes(PILOTO)
     ia["ordem"] = []
-    assert busca.automatico() is None and "não achei" in busca.situacao()["texto"]
-    antes = len(yt), len(ia["chamadas"])
-    assert busca.automatico() is None and (len(yt), len(ia["chamadas"])) == antes
+    assert busca.automatico() is None and "Continuo procurando" in busca.situacao()["texto"] and len(ia["chamadas"]) == 1
+    for _ in range(30):
+        assert busca.automatico() is None
+    assert len(ia["chamadas"]) == 1 and "limite" in busca.situacao()["texto"]
+    assert len([p for p in yt if "/search" in str(p.url)]) == busca.BUSCAS_POR_DIA
+
+
+def test_piloto_insiste_com_outras_palavras_ate_achar(ia, monkeypatch):
+    config.salvar_ajustes(PILOTO)
+    radar._arquivo().write_text('{"quando": "", "shorts": [], "jogos": [{"nome": "Doors", "link": "L"}, {"nome": "Brookhaven", "link": "X"}]}')
+    pedidos, achar, original = [], [], youtube.YouTube.detalhes
+
+    def gravacoes(self, palavras, desde, livres=True):
+        pedidos.append((palavras, (datetime.now(timezone.utc) - desde).days))
+        return original(self, [LIVRE]) if len(pedidos) in achar else []
+    monkeypatch.setattr(youtube.YouTube, "gravacoes", gravacoes)
+    achar.append(8)
+    assert busca.automatico() is None and len(pedidos) == busca.TENTATIVAS_POR_HORA
+    v = busca.automatico()                                  # na hora seguinte, continua e acha
+    assert v.opcoes["yt"] == LIVRE and len(pedidos) == 8 and len(set(pedidos)) == 8
+    assert pedidos[:2] == [("roblox Doors", 30), ("roblox Brookhaven", 30)] and "Canal do Zé" in busca.situacao()["texto"]
+    db.apagar(v)
+    todas = busca._consultas()
+    assert len(todas) == len(set(todas)) == 3 * 12 and {d for _, d in todas} == {30, 365, 1500}
+    g = {**busca._garimpo(), "dia": "2020-01-01", "buscas": 60}   # virou o dia: volta aos jogos do momento e segue de onde parou
+    (config.DIR_DADOS / "garimpo.json").write_text(json.dumps(g))
+    busca.automatico()
+    assert pedidos[8:10] == pedidos[:2] and pedidos[10] == todas[6]
+
+
+def test_piloto_pula_video_que_saiu_do_ar(ia, monkeypatch):
+    config.salvar_ajustes(PILOTO)
+    chamadas = []
+
+    def pedir(vid, auto=False):
+        chamadas.append(vid)
+        raise ValueError("privado")
+    monkeypatch.setattr(busca, "pedir", pedir)
+    assert busca.automatico() is None and chamadas == [LIVRE] and db.fonte_usada(LIVRE)
 
 
 def test_piloto_no_modo_eu_aprovo_nao_agenda(ia):
