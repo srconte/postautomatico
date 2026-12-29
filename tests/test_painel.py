@@ -26,7 +26,7 @@ def enviar(web, arq, chave="ab12cd34", **form):
 
 def test_tudo_pede_senha():
     with TestClient(app) as c:
-        for url in ("/", "/enviar", "/cortes", "/canal", "/ajustes", "/em-alta", "/resultados", "/progresso", "/video/1", "/corte/1"):
+        for url in ("/", "/enviar", "/cortes", "/canal", "/ajustes", "/em-alta", "/resultados", "/buscar", "/progresso", "/video/1", "/corte/1"):
             assert c.get(url).status_code == 401, url
         assert c.post("/envio/inicio", data={}).status_code == 401 and c.put("/envio/ab12cd34?pos=0").status_code == 401
 
@@ -82,7 +82,7 @@ def test_paginas_abrem_com_conteudo(web, video):
                    publicado_em=db.agora().isoformat(), views=12345)
     pronto(video, titulo="Quebrou", status=db.ERRO, arquivo="", erro="motivo do erro")
     for url in ("/", "/enviar", "/cortes", "/cortes?aba=publicados", "/cortes?aba=erro", "/cortes?aba=nada", "/canal", "/ajustes",
-                "/em-alta", "/resultados", f"/video/{video.id}", f"/corte/{c.id}", f"/corte/{feito.id}"):
+                "/em-alta", "/resultados", "/buscar", f"/video/{video.id}", f"/corte/{c.id}", f"/corte/{feito.id}"):
         r = web.get(url)
         assert r.status_code == 200, url
         assert "<b>Oi</b>" not in r.text, url    # título vindo da IA não vira código na página

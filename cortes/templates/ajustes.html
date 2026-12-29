@@ -24,7 +24,7 @@
     {% for i in uso.ias %}<p class="mini" style="font-size:14px">{{ '✅' if i.ok else '❌' }} <b>{{ i.nome }}</b>: {{ i.chamadas }} usos, US$ {{ '%.2f'|format(i.custo) }}{% if not i.ok %}<br><span class="erro">{{ i.erro[:240] }}</span>{% endif %}</p>{% endfor %}
     <p>Gasto nos últimos 30 dias: <b>US$ {{ '%.2f'|format(uso.total) }}</b> <span class="mini">(estimativa; a fatura vale mais)</span></p></div>
   <div class="card" style="margin-top:16px"><h3>Espaço na VPS</h3><p>Livre: <b>{{ livre|gb }}</b> de {{ total|gb }}. Vídeos e cortes ocupam {{ usado|gb }}.</p>
-    <p class="mini">Todo dia, às 4h10, saem os cortes publicados e os vídeos grandes prontos há mais de 3 dias.</p>
+    <p class="mini">De hora em hora saem os cortes que o YouTube já confirmou no ar e os vídeos grandes já resolvidos. O prazo máximo é de 3 dias.</p>
     {% if antigos > 1048576 %}<form method="post" action="/ajustes/limpar-antigos"><p>O sistema antigo da E10 ainda ocupa <b>{{ antigos|gb }}</b>.</p><button class="btn cinza" onclick="return confirm('Apagar de vez as artes e os vídeos do sistema antigo da E10? Não dá para desfazer.')">Apagar arquivos da E10</button></form>{% endif %}</div>
 </div></div>
 {% endblock %}

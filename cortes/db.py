@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS cortes (
 );
 CREATE INDEX IF NOT EXISTS idx_cortes_status ON cortes(status, agendado_para);
 CREATE INDEX IF NOT EXISTS idx_cortes_video ON cortes(video_id);
+CREATE TABLE IF NOT EXISTS fontes (yt TEXT PRIMARY KEY, quando TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS uso_ia (
     id INTEGER PRIMARY KEY AUTOINCREMENT, quando TEXT NOT NULL, provedor TEXT NOT NULL, modelo TEXT DEFAULT '',
     tarefa TEXT DEFAULT '', entrada INTEGER DEFAULT 0, saida INTEGER DEFAULT 0, custo_usd REAL DEFAULT 0,
@@ -233,6 +234,17 @@ def horarios_ocupados() -> set[str]:
     with conexao() as con:
         return {r[0] for r in con.execute("SELECT agendado_para FROM cortes WHERE status IN (?,?,?) OR status_depois=?",
                                           (APROVADO, PUBLICANDO, PUBLICADO, APROVADO))}
+
+
+def marcar_fonte(yt: str) -> None:
+    """Lembra quais vídeos do YouTube já foram usados (mesmo depois de apagados)."""
+    with conexao() as con:
+        con.execute("INSERT OR IGNORE INTO fontes (yt, quando) VALUES (?,?)", (yt, agora().isoformat()))
+
+
+def fonte_usada(yt: str) -> bool:
+    with conexao() as con:
+        return con.execute("SELECT 1 FROM fontes WHERE yt=?", (yt,)).fetchone() is not None
 
 
 def jogos() -> list[dict]:

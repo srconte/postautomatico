@@ -30,6 +30,16 @@ sistema antigo em vez de rodar ao lado dele. As portas 80 e 443 não são usadas
 4. **🎬 Cortes**: assista, edite se quiser e aprove. Cada corte aprovado entra na próxima vaga livre.
 5. Quando estiver satisfeito, desligue o **modo teste** em Configurações.
 
+## Buscar vídeos no YouTube
+
+Em **🔎 Buscar vídeos** o sistema acha gravações longas de Roblox, baixa e corta. Vem desligado; ao ligar, o painel explica os
+riscos. Só entram vídeos com licença **Creative Commons** ou de **canais que você cadastrou porque te autorizaram**. A licença é
+conferida de novo na hora de baixar, e o crédito vai sozinho na descrição. O link do jogo é tirado da descrição do vídeo original
+ou do nome no título. No modo automático, ele acha e corta 1 vídeo novo por dia, e para quando há 12 cortes esperando.
+
+- Baixar vídeos por programas sem autorização do YouTube vai contra as regras dele e pode atrapalhar a auditoria do app do Google.
+- O YouTube costuma bloquear downloads feitos de servidores. Nesse caso o painel avisa: baixe no computador e use *Enviar vídeo*.
+
 ## Como os cortes são escolhidos
 
 1. **Som**: mede onde o volume dispara (gritos, sustos, risadas).
@@ -54,7 +64,13 @@ Zoom, efeitos sonoros e abertura com o melhor momento são opcionais, em Configu
 
 ## Espaço em disco
 
-Todo dia, às 4h10, saem da VPS os cortes publicados e os vídeos grandes prontos há mais de 3 dias. Histórico, capa, números e
+De hora em hora, o sistema apaga da VPS:
+
+- o **corte publicado**, assim que o YouTube confirma que ele está no ar;
+- o **vídeo grande**, quando todos os cortes dele já estão no ar ou foram apagados por você;
+- o que passar de **3 dias** depois de publicado ou pronto, de qualquer jeito.
+
+Se o YouTube travar um Short em privado, o arquivo fica os 3 dias para você poder baixar e postar à mão. Histórico, capa, números e
 link continuam. O que ainda não foi aprovado nunca é apagado sozinho. O envio é recusado se for deixar menos de 3 GB livres.
 
 ## Atenção: 26/02/2027
@@ -76,6 +92,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/p
 | `cortes/sinais.py`, `transcricao.py`, `seletor.py` | som, fala e escolha dos cortes |
 | `cortes/editor.py`, `legendas.py` | montagem do Short |
 | `cortes/publicador.py`, `youtube.py` | agenda e envio |
+| `cortes/busca.py` | busca e download de vídeos liberados |
 | `cortes/radar.py`, `desempenho.py` | tendências e resultados |
 
 O sistema antigo (posts da E10) está no histórico do git, no commit `27aeced`.

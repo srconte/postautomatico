@@ -24,8 +24,8 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import agendador, config, db, desempenho, editor, midia, oficina, progresso, publicador, radar, roblox, seletor, uso, youtube
-from .config import DIR_DADOS, settings
+from . import agendador, busca, config, db, desempenho, editor, midia, oficina, progresso, publicador, radar, roblox, seletor, uso, youtube
+from .config import DIR_DADOS, FOLGA_DISCO, settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logging.getLogger("apscheduler").setLevel(logging.WARNING)
@@ -33,7 +33,6 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger(__name__)
 AQUI = Path(__file__).parent
 FORMATOS = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".ts", ".flv")
-FOLGA_DISCO = 3 * 1024 ** 3   # sempre sobra isso livre na VPS (os outros projetos precisam)
 seguranca = HTTPBasic()
 
 
@@ -247,6 +246,48 @@ def descobrir_jogo(link: str = "", _=Depends(autenticar)):
 
 
 # ======================================================================
+# Buscar vídeos no YouTube
+# ======================================================================
+@app.get("/buscar", response_class=HTMLResponse)
+def pagina_buscar(request: Request, _=Depends(autenticar)):
+    r = busca.dados()
+    for x in r["videos"]:
+        x["usado"] = db.fonte_usada(x["id"])
+    return render(request, "buscar.html", "buscar", "Buscar vídeos", r=r, canais=busca.canais())
+
+
+@app.post("/buscar")
+def acao_buscar(acao: str = Form(...), palavras: str = Form(""), dias: int = Form(90), video: str = Form(""),
+                canal: str = Form(""), automatica: str = Form(""), _=Depends(autenticar)):
+    try:
+        if acao == "ligar":
+            config.salvar_ajustes({"baixar_youtube": True})
+            return voltar("/buscar", "✅ Download ligado.")
+        if acao == "desligar":
+            config.salvar_ajustes({"baixar_youtube": False, "busca_automatica": False})
+            return voltar("/buscar", "Download do YouTube desligado.")
+        if acao == "automatica":
+            config.salvar_ajustes({"busca_automatica": automatica == "1", **({"busca_palavras": palavras.strip()[:80]} if palavras.strip() else {})})
+            return voltar("/buscar", "✅ Salvo.")
+        if acao == "procurar":
+            r = busca.procurar(palavras, min(3650, max(1, dias)))
+            return voltar("/buscar", f"✅ {len(r['videos'])} vídeo(s) que podem ser usados." if r["videos"]
+                          else "⚠️ Nada liberado com essas palavras. Tente outras, um período maior ou cadastre canais que te autorizaram.")
+        if acao == "baixar":
+            v = busca.pedir(video)
+            oficina.chamar()
+            return voltar(f"/video/{v.id}", "✅ Na fila: vou baixar e cortar. Pode fechar a página.")
+        if acao == "autorizar":
+            return voltar("/buscar", f"✅ Canal cadastrado: {busca.autorizar(canal)}")
+        if acao == "desautorizar":
+            busca.desautorizar(canal)
+            return voltar("/buscar", "Canal removido.")
+    except (ValueError, youtube.ErroYouTube) as e:
+        return voltar("/buscar", f"❌ {str(e)[:400]}")
+    raise HTTPException(400, "Ação desconhecida")
+
+
+# ======================================================================
 # Vídeo grande e seus cortes
 # ======================================================================
 @app.get("/video/{vid}", response_class=HTMLResponse)
@@ -274,6 +315,24 @@ def salvar_camera(vid: int, x: float = Form(0), y: float = Form(0), w: float = F
             _refazer(c)
             n += 1
     return voltar(f"/video/{vid}", f"⏳ Câmera salva. Refazendo {n} corte(s).")
+
+
+@app.post("/video/{vid}/jogo")
+def salvar_jogo(vid: int, jogo_link: str = Form(""), jogo_nome: str = Form(""), _=Depends(autenticar)):
+    """Troca o jogo do vídeo e de todos os cortes que ainda não saíram."""
+    v = _achar(db.video(vid))
+    try:
+        v.jogo_link = roblox.limpar_link(jogo_link)
+    except ValueError as e:
+        return voltar(f"/video/{vid}", f"❌ {e}")
+    v.jogo_nome = jogo_nome.strip()[:60] or roblox.nome_do_jogo(v.jogo_link)
+    db.salvar(v)
+    for c in db.cortes(db.AGUARDANDO, db.APROVADO, db.NA_FILA, db.ERRO, video_id=vid):
+        mudou, c.jogo_link, c.jogo_nome = c.jogo_nome != v.jogo_nome, v.jogo_link, v.jogo_nome
+        db.salvar(c)
+        if mudou and settings().mostrar_jogo and oficina.fonte(v):  # o nome aparece na tela
+            _refazer(c)
+    return voltar(f"/video/{vid}", "✅ Jogo salvo em todos os cortes deste vídeo.")
 
 
 @app.post("/video/{vid}/acao")

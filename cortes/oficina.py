@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import db, editor, midia, progresso, publicador, seletor, sinais, transcricao
+from . import busca, db, editor, midia, progresso, publicador, seletor, sinais, transcricao
 from .config import DIAS_LIMPEZA, settings
 
 log = logging.getLogger(__name__)
@@ -47,10 +47,16 @@ def _ler_som(v: db.Video) -> np.ndarray:
 # ---------- vídeo grande ----------
 def analisar(v: db.Video) -> None:
     arq = fonte(v)
-    if not arq:
+    if not arq and not v.opcoes.get("yt"):
         raise midia.ErroVideo("o vídeo original não está mais no servidor. Envie de novo.")
     v.status, v.erro = db.ANALISANDO, ""
     db.salvar(v)
+    if not arq:
+        arq = busca.baixar(v, pasta(v.id))
+        v.arquivo, v.tamanho = rel(arq), arq.stat().st_size
+        for campo, valor in midia.info(arq).items():
+            setattr(v, campo, valor)
+        db.salvar(v)
     progresso.iniciar(f"Achando os melhores momentos de {v.nome}", 5)
     progresso.etapa("🔊 Medindo o som", 0)
     p = pasta(v.id)
@@ -91,7 +97,7 @@ def criar(c: db.Corte) -> None:
     v = db.video(c.video_id)
     arq = fonte(v) if v else None
     if not arq:
-        raise midia.ErroVideo("o vídeo original já foi apagado do servidor (fica 3 dias). Envie de novo para refazer.")
+        raise midia.ErroVideo("o vídeo original já foi apagado do servidor (sai quando os cortes são publicados). Envie de novo para refazer.")
     c.status, c.erro = db.CRIANDO, ""
     db.salvar(c)
     s = settings()
@@ -196,16 +202,23 @@ def apagar_video(v: db.Video) -> None:
 
 
 def limpar(dias: int = DIAS_LIMPEZA) -> int:
-    """Todo dia: tira da VPS o que não serve mais. Histórico, capa e link continuam."""
+    """De hora em hora: tira da VPS o que não serve mais. Histórico, capa e link continuam."""
     limite, n = (db.agora() - timedelta(days=dias)).isoformat(), 0
+    esperado = settings().youtube_privacidade
     for c in db.cortes(db.PUBLICADO, limite=5000):
-        if c.arquivo and c.publicado_em < limite and not c.simulado:
+        # no ar, como você pediu: já pode sair. Travado em privado: fica os 3 dias, para você poder baixar e postar à mão
+        no_ar = bool(c.privacidade) and (c.privacidade != "private" or esperado == "private")
+        if c.arquivo and not c.simulado and (no_ar or c.publicado_em < limite):
             apagar_arquivos(c, capa=False)
             c.arquivo = ""
             db.salvar(c)
             n += 1
     for v in db.videos(limite=5000):
-        if v.arquivo and v.status == db.PRONTO and v.pronto_em < limite and not db.cortes(db.NA_FILA, db.CRIANDO, video_id=v.id):
+        if not v.arquivo or v.status != db.PRONTO or db.cortes(db.NA_FILA, db.CRIANDO, video_id=v.id):
+            continue
+        # todos os cortes já no ar ou apagados por você, ou passou do prazo
+        resolvido = all(c.status == db.PUBLICADO and not c.arquivo for c in db.cortes(video_id=v.id))
+        if resolvido or v.pronto_em < limite:
             if arq := fonte(v):
                 arq.unlink(missing_ok=True)
             v.arquivo = ""

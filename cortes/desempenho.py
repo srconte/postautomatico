@@ -25,7 +25,10 @@ def atualizar(yt: youtube.YouTube | None = None) -> int:
             atual = db.corte(c.id)  # relê: você pode ter mexido nele enquanto o YouTube respondia
             if atual:
                 atual.views, atual.likes, atual.comentarios = n["views"], n["likes"], n["comentarios"]
-                atual.privacidade = n["privacidade"]
+                if n["situacao"] == "processed":  # só confirma quando o YouTube terminou de receber o vídeo
+                    atual.privacidade = n["privacidade"]
+                elif n["situacao"] in ("rejected", "failed"):
+                    atual.erro = f"O YouTube recusou este vídeo depois do envio ({n['recusa'] or n['situacao']}). Veja no YouTube Studio."
                 db.salvar(atual)
     return len(numeros)
 

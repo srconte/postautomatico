@@ -31,7 +31,7 @@
   <p id="problema" class="erro" role="alert"></p>
 </form>
 {% if videos %}<h2>Vídeos enviados</h2><div class="card">{{ lista_videos(videos) }}</div>
-<p class="mini">O vídeo grande sai da VPS 3 dias depois de os cortes ficarem prontos.</p>{% endif %}
+<p class="mini">O vídeo grande sai da VPS quando todos os cortes dele estiverem no ar ou apagados, ou em 3 dias.</p>{% endif %}
 <script>
 window.recarregar=false;
 const $=id=>document.getElementById(id), f=$('envio'), PEDACO=8*1024*1024; let enviando=false;

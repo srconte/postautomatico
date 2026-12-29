@@ -55,9 +55,15 @@ CAMPOS = {
     "legendas": ("", True),
     "efeitos": ("", False),                           # edição extra: zoom, som e abertura com o clímax
     "mostrar_jogo": ("", True),
+    # busca de vídeos no YouTube
+    "baixar_youtube": ("", False),                    # você liga no painel depois de ler os riscos
+    "busca_automatica": ("", False),
+    "busca_palavras": ("", "roblox gameplay português"),
+    "canais_autorizados": ("", ""),                   # "id|nome", um por linha
 }
 SEGREDOS = {"anthropic_api_key", "openai_api_key", "gemini_api_key", "youtube_client_secret", "youtube_refresh_token"}
-DIAS_LIMPEZA = 3   # dias que os arquivos ficam na VPS depois de prontos/publicados
+DIAS_LIMPEZA = 3   # prazo máximo na VPS depois de pronto/publicado (sai antes se o YouTube já confirmou)
+FOLGA_DISCO = 3 * 1024 ** 3   # sempre sobra isso livre na VPS (os outros projetos precisam)
 
 
 @dataclass
@@ -88,6 +94,10 @@ class Settings:
     legendas: bool
     efeitos: bool
     mostrar_jogo: bool
+    baixar_youtube: bool
+    busca_automatica: bool
+    busca_palavras: str
+    canais_autorizados: str
 
     @property
     def tem_ia(self) -> bool:

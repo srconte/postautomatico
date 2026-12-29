@@ -95,20 +95,40 @@ def test_mede_ensina_a_ia_e_avisa_quando_fica_privado(google):
     assert "1500 views" in desempenho.aprendizado() and desempenho.presos_no_privado() == 5
 
 
-def test_limpeza_so_apaga_o_que_ja_serviu():
-    velho, novo = (db.agora() - timedelta(days=4)).isoformat(), db.agora().isoformat()
-    sai = corte(titulo="sai", status=db.PUBLICADO, id_externo="y", publicado_em=velho)
-    ficam = [corte(titulo="novo", status=db.PUBLICADO, id_externo="z", publicado_em=novo), corte(titulo="espera"),
-             corte(titulo="agendado", status=db.APROVADO, agendado_para=novo)]
-    for i, (st, quando) in enumerate(((db.PRONTO, velho), (db.PRONTO, novo), (db.ERRO, ""))):
-        v = db.salvar(db.Video(nome=f"v{i}", status=st, pronto_em=quando))
-        (oficina.pasta(v.id) / "original.mp4").write_bytes(b"x")
-        v.arquivo = oficina.rel(oficina.pasta(v.id) / "original.mp4")
-        db.salvar(v)
+def original(status, pronto_em):
+    v = db.salvar(db.Video(nome="v", status=status, pronto_em=pronto_em))
+    (oficina.pasta(v.id) / "original.mp4").write_bytes(b"x")
+    v.arquivo = oficina.rel(oficina.pasta(v.id) / "original.mp4")
+    return db.salvar(v)
+
+
+def test_corte_sai_da_vps_assim_que_o_youtube_confirma():
+    novo, velho = db.agora().isoformat(), (db.agora() - timedelta(days=4)).isoformat()
+    base = {"status": db.PUBLICADO, "id_externo": "y", "publicado_em": novo}
+    no_ar = corte(titulo="no_ar", privacidade="public", **base)
+    velho_sem_medir = corte(titulo="velho", **{**base, "publicado_em": velho})
+    ficam = [corte(titulo="ainda_nao_confirmado", **base),
+             corte(titulo="travado", privacidade="private", **base),   # você ainda pode baixar e postar à mão
+             corte(titulo="simulado", **{**base, "id_externo": "teste-1", "publicado_em": velho}),
+             corte(titulo="espera"), corte(titulo="agendado", status=db.APROVADO, agendado_para=novo)]
     oficina.limpar()
-    assert db.corte(sai.id).arquivo == "" and db.corte(sai.id).id_externo == "y"
+    for c in (no_ar, velho_sem_medir):
+        assert db.corte(c.id).arquivo == "" and not (config.settings().dir_cortes / c.arquivo).exists()
+        assert db.corte(c.id).id_externo == "y"      # o histórico continua
     assert all((config.settings().dir_cortes / db.corte(c.id).arquivo).exists() for c in ficam)
-    assert [bool(oficina.fonte(db.video(i))) for i in (1, 2, 3)] == [False, True, True]
+
+
+def test_video_grande_sai_quando_todos_os_cortes_estao_resolvidos():
+    novo, velho = db.agora().isoformat(), (db.agora() - timedelta(days=4)).isoformat()
+    resolvido, pendente, vencido, com_erro = (original(db.PRONTO, novo), original(db.PRONTO, novo), original(db.PRONTO, velho),
+                                              original(db.ERRO, ""))
+    feito = dict(status=db.PUBLICADO, id_externo="y", publicado_em=novo, privacidade="public")
+    corte(titulo="a", video_id=resolvido.id, **feito)
+    corte(titulo="b", video_id=pendente.id, **feito)
+    corte(titulo="c", video_id=pendente.id)
+    corte(titulo="d", video_id=vencido.id)
+    oficina.limpar()
+    assert [bool(oficina.fonte(db.video(v.id))) for v in (resolvido, pendente, vencido, com_erro)] == [False, True, False, True]
 
 
 def test_reinicio_nao_repete_envio_nem_perde_a_fila():

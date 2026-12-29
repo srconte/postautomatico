@@ -6,11 +6,17 @@
 {% if v.aviso %}<div class="faixa teste">⚠️ {{ v.aviso }}</div>{% endif %}
 <form method="post" action="/video/{{ v.id }}/acao" style="margin-bottom:18px">
   {% if cortes|selectattr('status', 'equalto', 'aguardando')|list %}<button class="btn principal" name="acao" value="aprovar_todos">Aprovar todos</button>{% endif %}
-  {% if v.status == 'erro' and tem_original %}<button class="btn principal" name="acao" value="tentar">Tentar de novo</button>{% endif %}
+  {% if v.status == 'erro' and (tem_original or v.opcoes.yt) %}<button class="btn principal" name="acao" value="tentar">Tentar de novo</button>{% endif %}
   <button class="btn cinza" name="acao" value="apagar" onclick="return confirm('Apagar este vídeo e os cortes que ainda não foram publicados?')">Apagar vídeo</button>
 </form>
 {% if cortes %}<div class="cortes">{% for c in cortes %}{{ cartao(c, '/video/' ~ v.id) }}{% endfor %}</div>
-{% elif v.status != 'erro' %}<div class="card">Procurando os melhores momentos. Os cortes aparecem aqui conforme ficam prontos.</div>{% endif %}
+{% elif v.status not in ('erro', 'pronto') %}<div class="card">{{ 'Baixando e procurando' if v.opcoes.yt else 'Procurando' }} os melhores momentos. Os cortes aparecem aqui conforme ficam prontos.</div>{% endif %}
+<h2>Jogo</h2>
+<form class="card" method="post" action="/video/{{ v.id }}/jogo"><div class="duas" style="gap:14px">
+  <div><label for="jl">Link do jogo</label><input type="text" id="jl" name="jogo_link" value="{{ v.jogo_link }}" placeholder="https://www.roblox.com/games/…"></div>
+  <div><label for="jn">Nome do jogo <small>(vazio = pego pelo link)</small></label><input type="text" id="jn" name="jogo_nome" value="{{ v.jogo_nome }}" maxlength="60"></div></div>
+  <button class="btn cinza" style="margin-top:12px">Salvar em todos os cortes</button>
+  {% if v.credito %}<p class="mini">Crédito que vai na descrição: {{ v.credito }}</p>{% endif %}</form>
 {% if quadro and tem_original and v.largura > v.altura %}
 <h2>Câmera do jogador</h2>
 <div class="card"><p style="margin-top:0">{{ 'A câmera marcada em amarelo vai em cima e o jogo embaixo. Se estiver errada, arraste um novo quadrado em volta do rosto.' if v.facecam else 'Não achei câmera neste vídeo. Se tiver, arraste um quadrado em volta do rosto: ela vai em cima e o jogo embaixo.' }}</p>

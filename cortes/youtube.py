@@ -202,7 +202,9 @@ class YouTube:
                 e = v.get("statistics", {})
                 saida[v["id"]] = {"views": int(e.get("viewCount", 0)), "likes": int(e.get("likeCount", 0)),
                                   "comentarios": int(e.get("commentCount", 0)),
-                                  "privacidade": v.get("status", {}).get("privacyStatus", "")}
+                                  "privacidade": v.get("status", {}).get("privacyStatus", ""),
+                                  "situacao": v.get("status", {}).get("uploadStatus", "processed"),
+                                  "recusa": v.get("status", {}).get("rejectionReason", "")}
         return saida
 
     def em_alta(self, busca: str, desde: datetime, quantos: int = 20) -> list[dict]:
@@ -221,6 +223,49 @@ class YouTube:
                               "views": int(v.get("statistics", {}).get("viewCount", 0)), "segundos": seg,
                               "link": f"https://youtube.com/shorts/{v['id']}"})
         return sorted(itens, key=lambda x: -x["views"])[:quantos]
+
+    # ---------- gravações longas para cortar ----------
+    def detalhes(self, ids: list[str]) -> list[dict]:
+        itens = []
+        for i in range(0, len(ids), 50):
+            for v in self._ler("videos", part="snippet,statistics,contentDetails,status", id=",".join(ids[i:i + 50])).get("items", []):
+                s = v["snippet"]
+                itens.append({"id": v["id"], "titulo": s["title"][:120], "canal": s["channelTitle"][:60], "canal_id": s["channelId"],
+                              "descricao": s.get("description", "")[:3000], "publicado": s["publishedAt"],
+                              "capa": s.get("thumbnails", {}).get("medium", {}).get("url", ""),
+                              "views": int(v.get("statistics", {}).get("viewCount", 0)),
+                              "segundos": _segundos(v.get("contentDetails", {}).get("duration", "")),
+                              "licenca": v.get("status", {}).get("license", "")})
+        return itens
+
+    def gravacoes_livres(self, busca: str, desde: datetime) -> list[dict]:
+        """Vídeos médios e longos com licença Creative Commons (2 buscas)."""
+        ids: list[str] = []
+        for duracao in ("medium", "long"):
+            ids += [x["id"]["videoId"] for x in self._ler(
+                "search", part="id", q=busca, type="video", videoLicense="creativeCommon", videoDuration=duracao, order="viewCount",
+                relevanceLanguage="pt", maxResults=50, publishedAfter=desde.strftime("%Y-%m-%dT%H:%M:%SZ")).get("items", [])
+                if x.get("id", {}).get("videoId")]
+        return self.detalhes(list(dict.fromkeys(ids)))
+
+    def do_canal(self, cid: str) -> list[dict]:
+        """Últimos envios de um canal (lista "UU..." do próprio YouTube: gasta quase nada)."""
+        r = self._ler("playlistItems", part="contentDetails", playlistId="UU" + cid[2:], maxResults=30)
+        return self.detalhes([x["contentDetails"]["videoId"] for x in r.get("items", [])])
+
+    def canal(self, endereco: str) -> dict:
+        """{id, nome} de um canal pelo link, @usuario ou ID."""
+        txt = endereco.strip()
+        if m := re.search(r"(?:^|/channel/)(UC[\w-]{22})(?![\w-])", txt):
+            filtro = {"id": m[1]}
+        elif m := re.search(r"@([\w.\-·]{3,40})", txt):
+            filtro = {"forHandle": "@" + m[1]}
+        else:
+            raise ErroYouTube("escreva o canal como @nome ou cole o endereço dele (youtube.com/@nome)")
+        itens = self._ler("channels", part="snippet", **filtro).get("items", [])
+        if not itens:
+            raise ErroYouTube("não achei esse canal")
+        return {"id": itens[0]["id"], "nome": re.sub(r"[|\r\n]", " ", itens[0]["snippet"]["title"])[:60]}
 
 
 def _segundos(iso: str) -> int:
@@ -257,4 +302,4 @@ def _explicar_envio(r: httpx.Response) -> str:
         return "YouTube: o canal atingiu o limite de envios do dia. Tente de novo amanhã."
     if r.status_code == 401 or "invalid_grant" in r.text:
         return "YouTube: o login venceu. Em 📺 Canal do YouTube, clique em Conectar YouTube de novo."
-    return f"YouTube recusou o envio: {msg[:400]}"
+    return f"YouTube recusou: {msg[:400]}"
