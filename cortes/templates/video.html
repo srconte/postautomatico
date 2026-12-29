@@ -10,6 +10,7 @@
   <button class="btn cinza" name="acao" value="apagar" onclick="return confirm('Apagar este vídeo e os cortes que ainda não foram publicados?')">Apagar vídeo</button>
 </form>
 {% if cortes %}<div class="cortes">{% for c in cortes %}{{ cartao(c, '/video/' ~ v.id) }}{% endfor %}</div>
+{% elif v.status == 'no_pc' %}<div class="card">O ajudante do seu computador vai baixar este vídeo. Deixe o computador ligado e com internet. Se demorar mais de 10 minutos, veja em <a href="/buscar#ajudante">Buscar vídeos</a> se ele está conectado.</div>
 {% elif v.status not in ('erro', 'pronto') %}<div class="card">{{ 'Baixando e procurando' if v.opcoes.yt else 'Procurando' }} os melhores momentos. Os cortes aparecem aqui conforme ficam prontos.</div>{% endif %}
 <h2>Jogo</h2>
 <form class="card" method="post" action="/video/{{ v.id }}/jogo"><div class="duas" style="gap:14px">

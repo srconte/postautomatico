@@ -1,4 +1,4 @@
-{% macro nome_status(st) %}{{ {'na_fila': 'na fila', 'criando': 'montando', 'analisando': 'procurando cortes', 'cortando': 'montando cortes', 'pronto': 'pronto', 'erro': 'com erro', 'aguardando': 'para aprovar', 'aprovado': 'agendado', 'publicando': 'enviando', 'publicado': 'publicado'}[st] }}{% endmacro %}
+{% macro nome_status(st) %}{{ {'na_fila': 'na fila', 'criando': 'montando', 'analisando': 'procurando cortes', 'cortando': 'montando cortes', 'no_pc': 'esperando o seu computador', 'pronto': 'pronto', 'erro': 'com erro', 'aguardando': 'para aprovar', 'aprovado': 'agendado', 'publicando': 'enviando', 'publicado': 'publicado'}[st] }}{% endmacro %}
 {% macro cartao(c, volta) %}
 <div class="card corte">
   {% if c.arquivo %}<video controls preload="none" playsinline src="{{ previa(c.arquivo) }}" {% if c.capa %}poster="{{ previa(c.capa) }}"{% endif %}></video>

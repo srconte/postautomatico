@@ -49,11 +49,22 @@ Ligado em *Faz tudo e posta sozinho*, ele trabalha de hora em hora:
 4. Baixa, corta (até 6 por vídeo) e monta só os cortes com nota 65 ou mais.
 5. A IA olha cada Short pronto. Aprovado, entra na agenda. Reprovado, fica em *Cortes* esperando você.
 
-Limites: 3 vídeos por dia, até 45 minutos cada. Ele para sozinho se o YouTube bloquear o download ou travar os Shorts em privado.
+Limites: 3 vídeos por dia, até 45 minutos cada. Ele para sozinho se o YouTube bloquear o download (e não houver ajudante) ou travar os Shorts em privado.
 No modo *Acha e corta, eu aprovo*, nada sai antes de você assistir.
 
 - Baixar vídeos por programas sem autorização do YouTube vai contra as regras dele e pode atrapalhar a auditoria do app do Google.
-- O YouTube costuma bloquear downloads feitos de servidores. Nesse caso o painel avisa: baixe no computador e use *Enviar vídeo*.
+- O YouTube costuma bloquear downloads feitos de servidores. Para isso existe o ajudante, logo abaixo.
+
+### 💻 Ajudante no seu computador
+
+Quando o YouTube barra a VPS, um domínio não resolve: o endereço (IP) de quem baixa continua o mesmo. O ajudante é um programa pequeno
+que roda no seu Mac ou Windows, baixa pela sua internet os vídeos que o painel pediu e entrega na VPS. O resto segue automático.
+
+- **Instalar:** copie o comando que aparece em *Buscar vídeos* e cole no Terminal (Mac) ou no PowerShell (Windows).
+- **Funciona** enquanto o computador estiver ligado e com internet. Se desligar, os pedidos esperam.
+- **Segurança:** ele tem uma chave própria, que não abre o painel. Só aceita da VPS o código de um vídeo do YouTube, só conversa com
+  o painel (e com o YouTube, pelo yt-dlp) e só mexe na própria pasta. Não usa sua conta nem seus cookies.
+- **Onde fica:** `~/.cortes-roblox` no Mac e `%LOCALAPPDATA%\CortesRoblox` no Windows. O painel mostra como remover.
 
 ## Como os cortes são escolhidos
 
@@ -109,6 +120,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/p
 | `cortes/editor.py`, `legendas.py` | montagem do Short |
 | `cortes/publicador.py`, `youtube.py` | agenda e envio |
 | `cortes/busca.py` | busca e download de vídeos liberados |
+| `ajudante/`, `cortes/ajudante.py` | programa do computador de casa e a conversa dele com o painel |
 | `cortes/radar.py`, `desempenho.py` | tendências e resultados |
 
 O sistema antigo (posts da E10) está no histórico do git, no commit `27aeced`.

@@ -151,7 +151,7 @@ def test_piloto_descansa_com_agenda_cheia_bloqueio_ou_limite(ia, yt):
     for c in cheio:
         db.apagar(c)
     v = db.salvar(db.Video(nome="x", status=db.ERRO, erro="O YouTube bloqueou o download porque", opcoes={"auto": True}))
-    assert busca.automatico() is None and "Tento de novo amanhã" in busca.situacao()["texto"]
+    assert busca.automatico() is None and "Instale o ajudante" in busca.situacao()["texto"]
     db.apagar(v)
     for i in range(busca.MAX_POR_DIA):
         db.marcar_fonte(f"x{i}")

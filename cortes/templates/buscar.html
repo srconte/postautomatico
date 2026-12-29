@@ -2,7 +2,22 @@
 {% block corpo %}
 <h1>Buscar vídeos</h1>
 <p class="sub">Acha gravações longas de Roblox que podem ser reaproveitadas, baixa, corta em Shorts e põe o crédito na descrição.</p>
-{% if s.baixar_youtube %}{{ automatico(s, piloto, falta_piloto) }}{% else %}
+{% if s.baixar_youtube %}{{ automatico(s, piloto, falta_piloto) }}
+{% set fonte = 'https://raw.githubusercontent.com/srconte/postautomatico/HEAD/ajudante' %}
+<div class="card" id="ajudante" style="margin-bottom:22px"><h3>💻 Ajudante no seu computador <span class="{{ 'selo-ok' if ajudante.ligado else 'selo-falta' }}">{{ 'conectado' if ajudante.ligado else ('desligado' if ajudante.visto else 'não instalado') }}</span></h3>
+  {% if ajudante.ligado %}<p>Os vídeos são baixados pela internet deste computador e entregues na VPS sozinhos.</p>
+  {% elif ajudante.visto %}<p>Último sinal: {{ ajudante.visto|data }}. Ligue o computador em que ele foi instalado. Se já estiver ligado, instale de novo com o comando abaixo.</p>
+  {% else %}<p>O YouTube costuma barrar download feito por VPS. O ajudante resolve: baixa pela sua internet de casa e entrega na VPS. Você instala uma vez, e ele abre sozinho com o computador.</p>{% endif %}
+  <details {{ 'open' if not ajudante.visto }}><summary><b>{{ 'Instalar de novo ou remover' if ajudante.visto else 'Como instalar' }}</b></summary>
+  {% macro comando(id, texto) %}<textarea id="{{ id }}" readonly rows="3" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;min-height:0" onclick="this.select();document.execCommand('copy');document.getElementById('{{ id }}-ok').textContent='Copiado ✓'">{{ texto }}</textarea><span class="mini" id="{{ id }}-ok" role="status">Toque no comando para copiar</span>{% endmacro %}
+  {% for so in (['windows', 'mac'] if windows else ['mac', 'windows']) %}{% if so == 'mac' %}
+  <h4 style="margin:16px 0 4px">Mac</h4><p class="mini">Abra o app <b>Terminal</b> (⌘ + espaço, digite Terminal), cole e aperte Enter.</p>
+  {{ comando('cmd-mac', 'curl -fsSL ' ~ fonte ~ '/instalar.sh | bash -s -- ' ~ painel ~ ' ' ~ ajudante.chave) }}
+  {% else %}<h4 style="margin:16px 0 4px">Windows</h4><p class="mini">Abra o <b>PowerShell</b> (menu Iniciar, digite PowerShell), cole e aperte Enter.</p>
+  {{ comando('cmd-win', '& ([scriptblock]::Create((irm ' ~ fonte ~ '/instalar.ps1))) ' ~ painel ~ ' ' ~ ajudante.chave) }}{% endif %}{% endfor %}
+  <p class="mini">O comando tem uma chave só sua: não mande para ninguém. O ajudante só baixa os vídeos pedidos aqui, não vê seus arquivos nem as suas senhas. Para remover, troque tudo depois de <code>--</code> (Mac) ou do último parêntese (Windows) por <code>remover</code>.</p>
+  {% if ajudante.visto %}<form method="post" action="/buscar"><button class="btn cinza" name="acao" value="esquecer_ajudante" onclick="return confirm('Desconectar o ajudante?')">Desconectar e trocar a chave</button></form>{% endif %}</details></div>
+{% else %}
 <div class="card" style="max-width:820px"><h3>Antes de ligar</h3>
   <ul style="line-height:1.6">
     <li><b>O que entra:</b> só vídeo com licença Creative Commons, que o dono liberou para reutilizar, ou de canal que você cadastrar porque te autorizou.</li>

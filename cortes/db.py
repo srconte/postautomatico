@@ -12,6 +12,7 @@ from .config import settings
 
 # Status do vídeo grande
 NA_FILA, ANALISANDO, CORTANDO, PRONTO, ERRO = "na_fila", "analisando", "cortando", "pronto", "erro"
+NO_PC = "no_pc"   # esperando o ajudante, no computador do dono, baixar
 # Status do corte (NA_FILA e ERRO também valem)
 CRIANDO, AGUARDANDO, APROVADO, PUBLICANDO, PUBLICADO = "criando", "aguardando", "aprovado", "publicando", "publicado"
 

@@ -236,7 +236,7 @@ class YouTube:
                               "views": int(v.get("statistics", {}).get("viewCount", 0)),
                               "likes": int(v.get("statistics", {}).get("likeCount", 0)),
                               "comentarios": int(v.get("statistics", {}).get("commentCount", 0)),
-                              "idioma": s.get("defaultAudioLanguage", ""), "ao_vivo": s.get("liveBroadcastContent", "none") != "none",
+                              "idioma": s.get("defaultAudioLanguage") or s.get("defaultLanguage") or "", "ao_vivo": s.get("liveBroadcastContent", "none") != "none",
                               "segundos": _segundos(v.get("contentDetails", {}).get("duration", "")),
                               "licenca": v.get("status", {}).get("license", "")})
         return itens

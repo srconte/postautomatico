@@ -32,6 +32,7 @@ ESTOQUE = 12         # com você aprovando: com tantos cortes esperando, a busca
 DIAS_ESTOQUE = 2     # postando sozinho: mantém Shorts agendados para estes dias
 MAX_POR_DIA = 3      # vídeos baixados por dia no automático (segura o gasto com IA)
 CORTES_POR_VIDEO = 6 # no automático: variedade no canal, em vez de 15 cortes do mesmo vídeo
+BLOQUEIO = "O YouTube bloqueou o download"
 OPCOES = {"quantidade": 0, "tamanho": "medio", "layout": "auto", "legendas": True, "pular_parado": True}
 
 
@@ -81,6 +82,22 @@ def termos() -> list[str]:
     return [t for t in [settings().busca_palavras, *(f"roblox {j}" for j in jogos)] if t] or ["roblox gameplay"]
 
 
+OUTRAS_LINGUAS = set("the with my in of to is this i you how and your for but most every we they was got tried "
+                     "el los las con mi del muy yo pero una este esta il gli der die das und ich mit le les des et je dans".split())
+PORTUGUES = set("de do da dos das com que eu um uma não nao meu minha mais para pra como mas em no na os as virei tentei joguei jogando "
+                "contra sem foi fui até ate você voce só so melhor pior novo nova jogo".split())
+
+
+def estrangeiro(titulo: str, descricao: str = "") -> bool:
+    """O dono nem sempre informa a língua: decide pelas palavras do título e, se empatar, pelas da descrição."""
+    for texto in (titulo, descricao[:600]):
+        palavras = re.findall(r"[^\W\d_]+", texto.lower())
+        fora, pt = sum(p in OUTRAS_LINGUAS for p in palavras), sum(p in PORTUGUES for p in palavras)
+        if fora != pt:
+            return fora > pt
+    return False
+
+
 def forca(x: dict, em_alta: set[str]) -> float:
     """Tendência a viralizar, de 0 a 100: ritmo de views, quanto passou do tamanho do canal, reação e jogo do momento."""
     ritmo = min(1, math.log10(x["por_dia"] + 1) / 5)                              # 100 mil views por dia = máximo
@@ -108,8 +125,10 @@ def procurar(palavras: str = "", dias: int = 30) -> dict:
     em_alta = {j["nome"] for j in radar.dados()["jogos"]}
     livres, pedir_antes = [], []
     for x in achados.values():
-        if not 180 < x["segundos"] <= 4 * 3600 or x["ao_vivo"] or (x["idioma"] and not x["idioma"].lower().startswith("pt")):
+        if not 180 < x["segundos"] <= 4 * 3600 or x["ao_vivo"]:
             continue
+        if not x["idioma"].lower().startswith("pt") and (x["idioma"] or estrangeiro(x["titulo"], x["descricao"])):
+            continue  # canal brasileiro: gravação em outra língua não serve
         idade = max(1, (agora - datetime.fromisoformat(x["publicado"].replace("Z", "+00:00"))).days)
         x["motivo"], x["por_dia"], x["inscritos"] = pode_usar(x), round(x["views"] / idade), inscritos.get(x["canal_id"], 0)
         x["jogo_nome"], x["jogo_link"] = _jogo(x)
@@ -152,7 +171,7 @@ def pedir(endereco: str, auto: bool = False) -> db.Video:
     if not settings().baixar_youtube:
         raise ValueError("Ligue primeiro o download em 🔎 Buscar vídeos.")
     vid = id_do_video(endereco)
-    if any(v.opcoes.get("yt") == vid and v.status in (db.NA_FILA, db.ANALISANDO, db.CORTANDO) for v in db.videos()):
+    if any(v.opcoes.get("yt") == vid and v.status in (db.NA_FILA, db.ANALISANDO, db.CORTANDO, db.NO_PC) for v in db.videos()):
         raise ValueError("Esse vídeo já está na fila.")
     x = next(iter(youtube.YouTube().detalhes([vid])), None)
     if not x:
@@ -243,7 +262,7 @@ def _automatico() -> db.Video | None:
     if not (s.baixar_youtube and s.busca_automatica) or falta_para_ligar() or db.na_espera():
         return None
     ultimos = db.videos(30)
-    if any(v.status in (db.ANALISANDO, db.CORTANDO) for v in ultimos):
+    if any(v.status in (db.ANALISANDO, db.CORTANDO, db.NO_PC) for v in ultimos):
         return None
     if s.piloto:
         cheio = len(db.cortes(db.APROVADO)) >= DIAS_ESTOQUE * len(s.lista_horarios)
@@ -255,8 +274,9 @@ def _automatico() -> db.Video | None:
         _anotar("Parei de buscar: o YouTube está travando os Shorts em privado. Peça a auditoria em Canal do YouTube.")
         return None
     ontem = (db.agora() - timedelta(days=1)).isoformat()
-    if any(v.opcoes.get("auto") and v.status == db.ERRO and "bloqueou o download" in v.erro and v.criado_em > ontem for v in ultimos):
-        _anotar("O YouTube bloqueou o download nesta VPS. Tento de novo amanhã. Enquanto isso, mande vídeos em ✂️ Enviar vídeo.")
+    from . import ajudante
+    if not ajudante.visto() and any(v.status == db.ERRO and BLOQUEIO in v.erro and v.criado_em > ontem for v in ultimos):
+        _anotar(f"{BLOQUEIO} nesta VPS. Instale o ajudante no seu computador (logo abaixo) para o piloto continuar.")
         return None
     if db.fontes_desde(ontem) >= MAX_POR_DIA:
         return None
@@ -297,11 +317,13 @@ def _melhor(r: dict) -> dict | None:
 
 
 # ---------- download ----------
-def _explicar(erro: str) -> str:
+def explicar(erro: str, no_pc: bool = False) -> str:
     baixo = erro.lower()
     if "not a bot" in baixo or "sign in to confirm" in baixo or "http error 429" in baixo:
-        return ("O YouTube bloqueou o download porque o pedido veio de um servidor (acontece com muita VPS). Baixe este vídeo no "
-                "seu computador e mande em ✂️ Enviar vídeo: o resto funciona igual.")
+        if no_pc:
+            return "O YouTube recusou o download até pela internet do seu computador. Espere algumas horas e tente de novo."
+        return (f"{BLOQUEIO} porque o pedido veio de um servidor. Instale o ajudante no seu computador, em 🔎 Buscar vídeos: ele "
+                "baixa pela sua internet e este vídeo continua sozinho.")
     if any(x in baixo for x in ("private video", "video unavailable", "has been removed", "not available in your country")):
         return "Esse vídeo não está mais disponível no YouTube."
     if "larger than max-filesize" in baixo:
@@ -337,11 +359,11 @@ def baixar(v: db.Video, destino: Path) -> Path:
     def pronto() -> Path | None:
         return next((f for f in destino.glob("original.*") if f.suffix in (".mp4", ".mkv", ".webm")), None)
     erro = _rodar(vid, destino, limite)
-    if erro and _explicar(erro).startswith("Não consegui"):  # o YouTube muda sempre: atualiza o baixador e tenta mais uma vez
+    if erro and explicar(erro).startswith("Não consegui"):  # o YouTube muda sempre: atualiza o baixador e tenta mais uma vez
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "yt-dlp[default,deno]"], capture_output=True, timeout=300)
         erro = _rodar(vid, destino, limite)
     if erro or not pronto():
         for f in destino.glob("original*"):
             f.unlink(missing_ok=True)
-        raise midia.ErroVideo(_explicar(erro or "o arquivo não chegou"))
+        raise midia.ErroVideo(explicar(erro or "o arquivo não chegou"))
     return pronto()

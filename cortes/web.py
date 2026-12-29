@@ -17,14 +17,14 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Form, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import agendador, busca, config, db, desempenho, editor, midia, oficina, progresso, publicador, radar, roblox, seletor, uso, youtube
+from . import agendador, ajudante, busca, config, db, desempenho, editor, midia, oficina, progresso, publicador, radar, roblox, seletor, uso, youtube
 from .config import DIR_DADOS, FOLGA_DISCO, settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -194,6 +194,11 @@ async def envio_pedaco(chave: str, pos: int, request: Request, _=Depends(autenti
     arq = _parcial(chave)
     if not arq.exists():
         raise HTTPException(404, "Envio não iniciado")
+    return await _anexar(arq, pos, request)
+
+
+async def _anexar(arq: Path, pos: int, request: Request) -> JSONResponse:
+    """Um pedaço do arquivo, na posição certa. Repetido ou fora de ordem não estraga nada."""
     if arq.stat().st_size != pos:  # o navegador e o servidor discordam: o servidor diz de onde continuar
         return JSONResponse({"pos": arq.stat().st_size}, status_code=409)
     try:
@@ -254,7 +259,9 @@ def pagina_buscar(request: Request, _=Depends(autenticar)):
     r = busca.dados()
     for x in r["videos"]:
         x["usado"] = db.fonte_usada(x["id"])
-    return render(request, "buscar.html", "buscar", "Buscar vídeos", r=r, canais=busca.canais(), piloto=busca.situacao(), falta_piloto=busca.falta_para_ligar())
+    return render(request, "buscar.html", "buscar", "Buscar vídeos", r=r, canais=busca.canais(), piloto=busca.situacao(), falta_piloto=busca.falta_para_ligar(),
+                  ajudante={"visto": ajudante.visto(), "ligado": ajudante.ligado(), "chave": ajudante.chave()},
+                  painel=f"{request.headers.get('x-forwarded-proto', request.url.scheme)}://{request.url.netloc}", windows="Windows" in request.headers.get("user-agent", ""))
 
 
 def _procurar_agora() -> None:
@@ -294,6 +301,9 @@ def acao_buscar(tarefas: BackgroundTasks, acao: str = Form(...), palavras: str =
         if acao == "desligar":
             config.salvar_ajustes({"baixar_youtube": False, "busca_automatica": False})
             return voltar("/buscar", "Download do YouTube desligado.")
+        if acao == "esquecer_ajudante":
+            ajudante.esquecer()
+            return voltar("/buscar", "Ajudante desconectado. Para usar de novo, copie o comando novo.")
         if acao == "automatico":
             return _ligar_automatico(modo, palavras.strip()[:80], tarefas)
         if acao == "procurar":
@@ -312,6 +322,49 @@ def acao_buscar(tarefas: BackgroundTasks, acao: str = Form(...), palavras: str =
     except (ValueError, youtube.ErroYouTube) as e:
         return voltar("/buscar", f"❌ {str(e)[:400]}")
     raise HTTPException(400, "Ação desconhecida")
+
+
+# ---------- ajudante no computador do dono (chave própria, que não abre o painel) ----------
+def so_ajudante(x_ajudante: str = Header("")) -> None:
+    if not ajudante.confere(x_ajudante):
+        raise HTTPException(401, "Chave do ajudante incorreta")
+
+
+@app.get("/ajudante/tarefa")
+def ajudante_tarefa(_=Depends(so_ajudante)):
+    ajudante.sinal()
+    return ajudante.tarefa()
+
+
+@app.put("/ajudante/{vid}/{parte}")
+async def ajudante_pedaco(vid: int, parte: str, pos: int, request: Request, _=Depends(so_ajudante)):
+    try:
+        ajudante.esperando(vid)
+        arq = ajudante.parcial(vid, parte)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    await run_in_threadpool(ajudante.sinal)
+    if not ajudante.cabe():
+        raise HTTPException(507, "Sem espaço na VPS")
+    arq.touch()
+    return await _anexar(arq, pos, request)
+
+
+@app.post("/ajudante/{vid}/fim")
+def ajudante_fim(vid: int, video: int = Form(...), audio: int = Form(0), _=Depends(so_ajudante)):
+    try:
+        return {"erro": ajudante.receber(vid, {"video": video, "audio": audio})}
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+
+
+@app.post("/ajudante/{vid}/erro")
+def ajudante_erro(vid: int, texto: str = Form(""), _=Depends(so_ajudante)):
+    try:
+        ajudante.falhou(vid, texto)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    return {"ok": True}
 
 
 # ======================================================================

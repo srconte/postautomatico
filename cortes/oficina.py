@@ -49,6 +49,12 @@ def analisar(v: db.Video) -> None:
     arq = fonte(v)
     if not arq and not v.opcoes.get("yt"):
         raise midia.ErroVideo("o vídeo original não está mais no servidor. Envie de novo.")
+    if not arq:
+        from . import ajudante
+        if ajudante.visto():  # a VPS costuma ser bloqueada: quem baixa é o computador do dono
+            v.status, v.erro = db.NO_PC, ""
+            db.salvar(v)
+            return
     v.status, v.erro = db.ANALISANDO, ""
     db.salvar(v)
     if not arq:
