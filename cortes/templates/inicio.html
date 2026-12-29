@@ -3,6 +3,7 @@
 <h1>Início</h1>
 <p class="sub">Mande uma gravação longa de Roblox: saem os Shorts prontos, com legenda, título, descrição e link do jogo.</p>
 {% if presos %}<div class="faixa teste">🔒 <b>{{ presos }} Short(s) ficaram privados no YouTube.</b> O Google trava em privado os envios de apps sem auditoria. <a href="/canal#auditoria">Veja como resolver</a>.</div>{% endif %}
+{% if no_tiktok %}<div class="faixa ok">🎵 <b>{{ no_tiktok }} vídeo(s) esperando você publicar no TikTok.</b> <a href="/tiktok">Copiar a legenda</a></div>{% endif %}
 {% if passos|rejectattr(0)|list %}<div class="card" style="margin-bottom:22px"><h3>O que falta para publicar sozinho</h3>
   <ul class="passos">{% for ok, texto, url in passos %}<li>{{ '✅' if ok else '⬜' }} {% if ok %}{{ texto }}{% else %}<a href="{{ url }}">{{ texto }}</a>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
 {% if s.baixar_youtube %}{{ automatico(s, piloto, falta_piloto) }}{% endif %}

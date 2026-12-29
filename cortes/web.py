@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
+import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Form, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
@@ -24,7 +25,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import agendador, ajudante, busca, config, db, desempenho, editor, midia, oficina, progresso, publicador, radar, roblox, seletor, uso, youtube
+from . import agendador, ajudante, busca, config, db, desempenho, editor, midia, oficina, progresso, publicador, radar, roblox, seletor, tiktok, uso, youtube
 from .config import DIR_DADOS, FOLGA_DISCO, settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -152,7 +153,7 @@ def inicio(request: Request, _=Depends(autenticar)):
         (s.publico in ("geral", "criancas"), "Responder se os vídeos são feitos para crianças", "/canal"),
         (not s.modo_teste, "Desligar o modo teste quando quiser publicar de verdade", "/ajustes"),
     ]
-    return render(request, "inicio.html", "inicio", "Início", conta=conta, passos=passos, videos=db.videos(6),
+    return render(request, "inicio.html", "inicio", "Início", no_tiktok=len(db.tiktok_lista(tiktok.NA_CAIXA)) if s.tiktok_ligado else 0, conta=conta, passos=passos, videos=db.videos(6),
                   proximos=sorted((c for c in todos if c.status == db.APROVADO), key=lambda c: c.agendado_para)[:8],
                   views=sum(c.views for c in todos), presos=desempenho.presos_no_privado(),
                   piloto=busca.situacao(), falta_piloto=busca.falta_para_ligar())
@@ -701,6 +702,64 @@ def callback(code: str = "", state: str = "", error: str = "", _=Depends(autenti
 def codigo_colado(endereco: str = Form(...), _=Depends(autenticar)):
     q = parse_qs(urlparse(endereco.strip()).query)
     return _concluir_web(q.get("code", [""])[0], q.get("state", [""])[0])
+
+
+# ======================================================================
+# TikTok
+# ======================================================================
+@app.get("/tiktok", response_class=HTMLResponse)
+def pagina_tiktok(request: Request, _=Depends(autenticar)):
+    lista = [(t, c) for t in db.tiktok_lista(tiktok.NA_CAIXA, tiktok.PENDENTE, tiktok.CONFERINDO, tiktok.ERRO, tiktok.PUBLICADO)
+             if (c := db.corte(t["corte_id"]))]
+    ja = {t["corte_id"] for t, _c in lista}
+    sobra = [c for c in db.cortes(db.PUBLICADO) if c.arquivo and not c.simulado and c.id not in ja]
+    return render(request, "tiktok.html", "tiktok", "TikTok", legenda=tiktok.legenda, sobra=sobra[:20], retorno=tiktok.RETORNO,
+                  caixa=[x for x in lista if x[0]["status"] == tiktok.NA_CAIXA],
+                  andando=[x for x in lista if x[0]["status"] in (tiktok.PENDENTE, tiktok.CONFERINDO, tiktok.ERRO)],
+                  postados=sum(t["status"] == tiktok.PUBLICADO for t, _c in lista))
+
+
+@app.post("/tiktok")
+def acao_tiktok(acao: str = Form(...), corte: int = Form(0), tiktok_client_key: str = Form(""), tiktok_client_secret: str = Form(""),
+                _=Depends(autenticar)):
+    if acao == "conectar":
+        config.salvar_ajustes({k: v.strip() for k, v in (("tiktok_client_key", tiktok_client_key),
+                                                         ("tiktok_client_secret", tiktok_client_secret)) if v.strip()})
+        if not (settings().tiktok_client_key and settings().tiktok_client_secret):
+            return voltar("/tiktok", "❌ Falta o Client key ou o Client secret do app do TikTok.")
+        return RedirectResponse("/tiktok/entrar", status_code=303)
+    if acao == "desconectar":
+        tiktok.desconectar()
+        return voltar("/tiktok", "TikTok desconectado.")
+    c = _achar(db.corte(corte))
+    if acao == "postei":
+        db.tiktok_mudar(c.id, status=tiktok.PUBLICADO, erro="")
+        return voltar("/tiktok", "✅ Marcado como postado.")
+    if acao == "mandar":
+        if not settings().tiktok_ligado or settings().modo_teste:
+            return voltar("/tiktok", "❌ Para mandar, conecte o TikTok e desligue o modo teste.")
+        if c.status != db.PUBLICADO or c.simulado or not c.arquivo:
+            return voltar("/tiktok", "❌ Este corte não está mais na VPS ou ainda não foi publicado.")
+        db.tiktok_pedir(c.id, de_novo=True)
+        return voltar("/tiktok", "✅ Entrou na fila. Chega no seu TikTok em alguns minutos.")
+    raise HTTPException(400, "Ação desconhecida")
+
+
+@app.get("/tiktok/entrar", response_class=HTMLResponse)
+def entrar_tiktok(request: Request, _=Depends(autenticar)):
+    if not (settings().tiktok_client_key and settings().tiktok_client_secret):
+        return voltar("/tiktok", "❌ Falta o Client key ou o Client secret do app do TikTok.")
+    return render(request, "tiktok_entrar.html", "tiktok", "Conectar TikTok", endereco=tiktok.iniciar_login())
+
+
+@app.post("/tiktok/entrar")
+def concluir_tiktok(endereco: str = Form(...), _=Depends(autenticar)):
+    try:
+        return voltar("/tiktok", f"✅ TikTok conectado: {tiktok.concluir_login(endereco)}. Os próximos Shorts chegam lá também.")
+    except (ValueError, tiktok.ErroTikTok) as e:
+        return voltar("/tiktok/entrar", f"❌ {e}")
+    except httpx.HTTPError:
+        return voltar("/tiktok/entrar", "❌ Não consegui falar com o TikTok agora. Tente de novo.")
 
 
 # ======================================================================

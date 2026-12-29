@@ -162,10 +162,14 @@ def test_painel_mostra_o_comando_do_sistema_certo(web):
     assert t.index("instalar.ps1") < t.index("instalar.sh")
 
 
-def test_reconhece_outra_lingua():
+def test_so_video_brasileiro():
+    def ok(titulo, idioma="", pais="", descricao=""):
+        return busca.brasileiro({"titulo": titulo, "idioma": idioma, "descricao": descricao}, pais)
     for fora in ("I Tried Bounty Hunting with ZERO Flash Step Cooldown in Blox Fruits PVP", "SOBREVIVÍ en el bosque con mi hermano",
-                 "How to get EVERY fruit"):
-        assert busca.estrangeiro(fora), fora
+                 "How to get EVERY fruit", "Blox Fruits PVP", "Como ganar en Roblox"):
+        assert not ok(fora), fora
     for br in ("Tentei zerar Blox Fruits sem morrer", "99 NOITES NA FLORESTA com inscritos", "JOGANDO BROOKHAVEN", "O monstro mais rápido do Roblox"):
-        assert not busca.estrangeiro(br), br
-    assert busca.estrangeiro("BLOX FRUITS PVP", "in this video i show you the best build")
+        assert ok(br), br
+    assert ok("Blox Fruits PVP", pais="BR") and ok("Blox Fruits PVP", idioma="pt-BR") and ok("Blox Fruits PVP", descricao="hoje eu fui caçar")
+    assert not ok("Blox Fruits PVP", pais="US") and not ok("Meu jogo novo", idioma="pt-PT") and not ok("Meu jogo novo", idioma="pt", pais="PT")
+    assert not ok("I got the best fruit", pais="BR") and not ok("Blox Fruits PVP", descricao="www.canal.com.br")

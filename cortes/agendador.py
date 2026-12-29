@@ -6,7 +6,7 @@ import logging
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from . import busca, desempenho, oficina, publicador, radar
+from . import busca, desempenho, oficina, publicador, radar, tiktok
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -41,6 +41,7 @@ def iniciar() -> BackgroundScheduler:
     fuso = settings().fuso
     sched = BackgroundScheduler(timezone=fuso)
     sched.add_job(_seguro("publicar", publicador.publicar_pendentes), "interval", minutes=1, max_instances=1, coalesce=True)
+    sched.add_job(_seguro("tiktok", tiktok.trabalhar), "interval", minutes=1, max_instances=1, coalesce=True)
     sched.add_job(_seguro("medir", _medir), "interval", hours=1)
     sched.add_job(_seguro("radar", _radar), CronTrigger(hour=8, minute=20, timezone=fuso))
     sched.add_job(_seguro("busca", _buscar), "interval", hours=1, max_instances=1, coalesce=True)

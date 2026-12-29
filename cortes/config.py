@@ -47,6 +47,12 @@ CAMPOS = {
     "youtube_privacidade": ("YOUTUBE_PRIVACIDADE", "public"),
     "canal_confirmado": ("", False),                  # nada é publicado antes de você confirmar o canal
     "publico": ("", ""),                              # "geral" ou "criancas": o YouTube exige essa resposta
+    # TikTok (rascunho na caixa de entrada). "ativo" é chave nova: a conta do sistema antigo não vale aqui
+    "tiktok_client_key": ("", ""),
+    "tiktok_client_secret": ("", ""),
+    "tiktok_refresh_token": ("", ""),
+    "tiktok_nome": ("", ""),
+    "tiktok_ativo": ("", False),
     # canal e cortes
     "horarios": ("", "12:00, 17:00, 20:00"),
     "hashtags_base": ("", "#roblox #robloxbrasil #shorts"),
@@ -61,7 +67,8 @@ CAMPOS = {
     "busca_palavras": ("", ""),                       # vazio = os jogos que estão em alta
     "canais_autorizados": ("", ""),                   # "id|nome", um por linha
 }
-SEGREDOS = {"anthropic_api_key", "openai_api_key", "gemini_api_key", "youtube_client_secret", "youtube_refresh_token"}
+SEGREDOS = {"anthropic_api_key", "openai_api_key", "gemini_api_key", "youtube_client_secret", "youtube_refresh_token",
+            "tiktok_client_secret", "tiktok_refresh_token"}
 NOTA_MINIMA = 65   # abaixo disso o piloto automático não posta sozinho
 DIAS_LIMPEZA = 3   # prazo máximo na VPS depois de pronto/publicado (sai antes se o YouTube já confirmou)
 FOLGA_DISCO = 3 * 1024 ** 3   # sempre sobra isso livre na VPS (os outros projetos precisam)
@@ -88,6 +95,11 @@ class Settings:
     youtube_privacidade: str
     canal_confirmado: bool
     publico: str
+    tiktok_client_key: str
+    tiktok_client_secret: str
+    tiktok_refresh_token: str
+    tiktok_nome: str
+    tiktok_ativo: bool
     horarios: str
     hashtags_base: str
     rodape: str
@@ -104,6 +116,10 @@ class Settings:
     def piloto(self) -> bool:
         """Faz tudo e posta sozinho."""
         return self.baixar_youtube and self.busca_automatica and not self.aprovar_cortes
+
+    @property
+    def tiktok_ligado(self) -> bool:
+        return self.tiktok_ativo and bool(self.tiktok_refresh_token)
 
     @property
     def tem_ia(self) -> bool:

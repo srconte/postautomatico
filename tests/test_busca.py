@@ -12,6 +12,7 @@ from cortes.web import app
 
 LIVRE, FECHADO, PARCEIRO = "livre000001", "fechado0001", "parceiro001"
 CANAL = "UC" + "p" * 22
+PAIS = {"UC" + "e" * 22: "US", "UC" + "n" * 22: ""}
 
 
 def item(vid, licenca="youtube", canal="UC" + "x" * 22, duracao="PT25M", views=9000, descricao=""):
@@ -27,6 +28,8 @@ ITENS = {LIVRE: item(LIVRE, "creativeCommon", descricao="Jogue: https://www.robl
          "curtinho001": item("curtinho001", "creativeCommon", duracao="PT40S"),
          "ingles00001": item("ingles00001", "creativeCommon")}
 ITENS["ingles00001"]["snippet"]["defaultAudioLanguage"] = "en"
+ITENS["deforaduvid"] = item("deforaduvid", "creativeCommon", canal="UC" + "e" * 22)     # canal dos EUA, título só com o nome do jogo
+ITENS["semprovas01"] = item("semprovas01", "creativeCommon", canal="UC" + "n" * 22)     # nada diz que é brasileiro: fica de fora
 
 
 @pytest.fixture(autouse=True)
@@ -39,13 +42,13 @@ def yt(monkeypatch):
         if "oauth2" in u:
             return httpx.Response(200, json={"access_token": "t"})
         if "/search" in u:
-            ids = (LIVRE, "curtinho001", "ingles00001") if q.get("videoLicense") == "creativeCommon" else (FECHADO, LIVRE)
+            ids = (LIVRE, "curtinho001", "ingles00001", "deforaduvid", "semprovas01") if q.get("videoLicense") == "creativeCommon" else (FECHADO, LIVRE)
             return httpx.Response(200, json={"items": [{"id": {"videoId": i}} for i in ids]})
         if "/playlistItems" in u:
             assert q["playlistId"] == "UU" + CANAL[2:]
             return httpx.Response(200, json={"items": [{"contentDetails": {"videoId": PARCEIRO}}]})
-        if "/channels" in u and q["part"] == "statistics":
-            return httpx.Response(200, json={"items": [{"id": i, "statistics": {"subscriberCount": "2000"}} for i in q["id"].split(",")]})
+        if "/channels" in u and q["part"] == "snippet,statistics":
+            return httpx.Response(200, json={"items": [{"id": i, "snippet": {"country": PAIS.get(i, "BR")}, "statistics": {"subscriberCount": "2000"}} for i in q["id"].split(",")]})
         if "/channels" in u:
             return httpx.Response(200, json={"items": [{"id": CANAL, "snippet": {"title": "Parceiro|BR"}}] if q.get("forHandle") == "@parceiro" else []})
         return httpx.Response(200, json={"items": [ITENS[i] for i in q["id"].split(",") if i in ITENS]})

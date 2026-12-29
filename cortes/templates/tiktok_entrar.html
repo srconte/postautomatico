@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block corpo %}
+<p><a href="/tiktok">← Voltar</a></p><h1>Conectar TikTok</h1><p class="sub">Faça no computador, leva um minuto.</p>
+<div class="card"><h3>1. Autorize no TikTok</h3><p>Entre com a conta do canal e deixe todas as permissões marcadas.</p>
+  <a class="btn principal" href="{{ endereco }}" target="_blank" rel="noopener">Abrir o TikTok</a></div>
+<form method="post" action="/tiktok/entrar" class="card" style="margin-top:16px"><h3>2. Cole o endereço</h3>
+  <p>Depois de autorizar, a aba mostra um erro do tipo “não é possível acessar este site”. <b>É assim mesmo.</b> Copie o endereço inteiro dessa aba (começa com 127.0.0.1:3455) e cole aqui em até 5 minutos.</p>
+  <label for="end">Endereço da página de erro</label><input type="text" id="end" name="endereco" required autocomplete="off" placeholder="http://127.0.0.1:3455/callback/?code=…">
+  <button class="btn principal" style="margin-top:14px">Concluir</button></form>
+{% endblock %}

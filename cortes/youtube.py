@@ -241,11 +241,13 @@ class YouTube:
                               "licenca": v.get("status", {}).get("license", "")})
         return itens
 
-    def inscritos(self, canais: list[str]) -> dict[str, int]:
+    def sobre_canais(self, canais: list[str]) -> dict[str, dict]:
+        """Tamanho e país (quando o dono informou) de cada canal."""
         saida = {}
         for i in range(0, len(canais), 50):
-            for c in self._ler("channels", part="statistics", id=",".join(canais[i:i + 50])).get("items", []):
-                saida[c["id"]] = int(c.get("statistics", {}).get("subscriberCount", 0))
+            for c in self._ler("channels", part="snippet,statistics", id=",".join(canais[i:i + 50])).get("items", []):
+                saida[c["id"]] = {"inscritos": int(c.get("statistics", {}).get("subscriberCount", 0)),
+                                  "pais": c.get("snippet", {}).get("country", "")}
         return saida
 
     def gravacoes(self, busca: str, desde: datetime, livres: bool = True) -> list[dict]:

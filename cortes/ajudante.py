@@ -79,7 +79,7 @@ def sinal() -> None:
         limite = (db.agora() - timedelta(days=3)).isoformat()
         for v in db.videos(50):
             if v.status == db.ERRO and v.opcoes.get("yt") and busca.BLOQUEIO in v.erro and v.criado_em > limite \
-                    and not (v.opcoes.get("auto") and busca.estrangeiro(v.nome, v.opcoes.get("origem", ""))):
+                    and not (v.opcoes.get("auto") and busca.portugues(v.nome, v.opcoes.get("origem", "")) <= 0):
                 v.status, v.erro = db.NO_PC, ""
                 db.salvar(v)
 

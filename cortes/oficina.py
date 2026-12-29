@@ -222,10 +222,11 @@ def limpar(dias: int = DIAS_LIMPEZA) -> int:
     """De hora em hora: tira da VPS o que não serve mais. Histórico, capa e link continuam."""
     limite, n = (db.agora() - timedelta(days=dias)).isoformat(), 0
     esperado = settings().youtube_privacidade
+    no_tiktok = {t["corte_id"] for t in db.tiktok_lista("pendente")} if settings().tiktok_ligado else set()
     for c in db.cortes(db.PUBLICADO, limite=5000):
         # no ar, como você pediu: já pode sair. Travado em privado: fica os 3 dias, para você poder baixar e postar à mão
         no_ar = bool(c.privacidade) and (c.privacidade != "private" or esperado == "private")
-        if c.arquivo and not c.simulado and (no_ar or c.publicado_em < limite):
+        if c.arquivo and not c.simulado and ((no_ar and c.id not in no_tiktok) or c.publicado_em < limite):
             apagar_arquivos(c, capa=False)
             c.arquivo = ""
             db.salvar(c)

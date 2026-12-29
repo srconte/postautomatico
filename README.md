@@ -37,6 +37,9 @@ riscos. Só entram vídeos com licença **Creative Commons** ou de **canais que 
 conferida de novo na hora de baixar, e o crédito vai sozinho na descrição. O link do jogo é tirado da descrição do vídeo original
 ou do nome no título.
 
+**Só vídeo brasileiro:** o sistema olha o idioma informado, o país do canal e as palavras do título e da descrição. Na dúvida, o vídeo
+fica de fora. Canal que você cadastrou à mão não passa por esse filtro.
+
 A lista também mostra vídeos que estão estourando mas dependem de autorização, com uma mensagem pronta para mandar ao dono do canal.
 
 ### 🤖 Piloto automático
@@ -65,6 +68,17 @@ que roda no seu Mac ou Windows, baixa pela sua internet os vídeos que o painel 
 - **Segurança:** ele tem uma chave própria, que não abre o painel. Só aceita da VPS o código de um vídeo do YouTube, só conversa com
   o painel (e com o YouTube, pelo yt-dlp) e só mexe na própria pasta. Não usa sua conta nem seus cookies.
 - **Onde fica:** `~/.cortes-roblox` no Mac e `%LOCALAPPDATA%\CortesRoblox` no Windows. O painel mostra como remover.
+
+## 🎵 TikTok
+
+Cada Short publicado no YouTube vai também para a sua conta do TikTok, como **rascunho**: chega um aviso na Caixa de entrada do
+aplicativo, você cola a legenda (o painel mostra pronta para copiar) e publica.
+
+- **Conectar:** o passo a passo está em *🎵 TikTok*, no painel. Não precisa de domínio nem de HTTPS. O app fica no modo Sandbox.
+- **Por que não posta direto:** app sem auditoria só pode postar direto em conta privada, e as
+  [regras do TikTok](https://developers.tiktok.com/docs/en/content-sharing-guidelines) não aceitam ferramenta feita só para as contas de quem a usa.
+- **Limite:** o TikTok guarda no máximo 5 rascunhos sem publicar em 24 horas. Os outros esperam na fila e vão depois.
+- **Independente:** se o YouTube falhar, o TikTok recebe assim mesmo, e vice-versa. Nada é enviado duas vezes.
 
 ## Como os cortes são escolhidos
 
@@ -118,7 +132,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/p
 | `cortes/oficina.py` | fila de trabalho (uma tarefa por vez) e limpeza |
 | `cortes/sinais.py`, `transcricao.py`, `seletor.py` | som, fala e escolha dos cortes |
 | `cortes/editor.py`, `legendas.py` | montagem do Short |
-| `cortes/publicador.py`, `youtube.py` | agenda e envio |
+| `cortes/publicador.py`, `youtube.py`, `tiktok.py` | agenda e envio |
 | `cortes/busca.py` | busca e download de vídeos liberados |
 | `ajudante/`, `cortes/ajudante.py` | programa do computador de casa e a conversa dele com o painel |
 | `cortes/radar.py`, `desempenho.py` | tendências e resultados |

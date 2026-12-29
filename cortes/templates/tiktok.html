@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% macro acao(nome, texto, id, cor='cinza') %}<form method="post" action="/tiktok" style="display:inline"><input type="hidden" name="corte" value="{{ id }}"><button class="btn {{ cor }}" name="acao" value="{{ nome }}">{{ texto }}</button></form>{% endmacro %}
+{% block corpo %}
+<h1>TikTok</h1><p class="sub">Cada Short que sai no YouTube chega também no seu TikTok, como rascunho. Você só abre o aviso e publica.</p>
+{% if s.tiktok_ativo and not s.tiktok_refresh_token %}<div class="faixa teste">A conexão com o TikTok se perdeu. Conecte de novo.</div>{% endif %}
+{% if s.tiktok_ligado %}
+<h2>Esperando você publicar ({{ caixa|length }})</h2>
+{% if caixa %}<p class="mini">No celular: toque em <b>Copiar legenda</b>, abra o TikTok → <b>Caixa de entrada</b> → aviso do vídeo → cole a legenda → <b>Publicar</b>. O TikTok guarda no máximo 5 sem publicar por dia.</p>
+<div class="cortes">{% for t, c in caixa %}<div class="card">
+  {% if c.capa %}<img src="{{ previa(c.capa) }}" alt="" style="width:120px;border-radius:8px">{% endif %}<h3>{{ c.titulo }}</h3>
+  <label for="leg{{ c.id }}">Legenda</label><textarea id="leg{{ c.id }}" readonly rows="5">{{ legenda(c) }}</textarea>
+  <div class="acoes"><button type="button" class="btn principal copiar" data-alvo="leg{{ c.id }}">Copiar legenda</button> {{ acao('postei', 'Já postei', c.id) }}</div></div>{% endfor %}</div>
+{% else %}<div class="card">Nada esperando agora.{% if postados %} Já postados: {{ postados }}.{% endif %}</div>{% endif %}
+{% if andando %}<h2>Indo para o TikTok</h2><div class="card">{% for t, c in andando %}<p><b>{{ c.titulo }}</b><br><span class="mini">{{ {'pendente': 'na fila', 'conferindo': 'o TikTok está preparando', 'erro': 'não foi'}[t.status] }}</span>
+  {% if t.erro %}<br><span class="erro">{{ t.erro }}</span>{% endif %}{% if t.status == 'erro' and c.arquivo %}<br>{{ acao('mandar', 'Tentar de novo', c.id) }}{% endif %}</p>{% endfor %}</div>{% endif %}
+{% if sobra %}<h2>Já no YouTube, ainda dá para mandar</h2><div class="card">{% for c in sobra %}<p>{{ c.titulo }}<br>{{ acao('mandar', 'Mandar para o TikTok', c.id) }}</p>{% endfor %}</div>{% endif %}
+{% endif %}
+<form method="post" action="/tiktok" class="card" style="margin-top:22px"><h3>Conexão {% if s.tiktok_ligado %}<span class="selo-ok">conectado</span>{% endif %}</h3>
+  {% if s.tiktok_ligado %}<p>Conta: <b>{{ s.tiktok_nome }}</b></p>
+  <button class="btn cinza" name="acao" value="conectar">Conectar de novo ou trocar de conta</button> <button class="btn cinza" name="acao" value="desconectar" onclick="return confirm('Desconectar o TikTok?')">Desconectar</button>{% endif %}
+  <details {{ 'open' if not s.tiktok_ligado }}><summary><b>App do TikTok</b> {{ '(configurado)' if s.tiktok_client_key and s.tiktok_client_secret else '(uns 10 minutos, uma vez só, no computador)' }}</summary>
+    <ol style="line-height:1.7;font-size:14px">
+      <li>Entre em <a href="https://developers.tiktok.com/apps" target="_blank" rel="noopener">developers.tiktok.com</a> com a sua conta do TikTok → <b>Manage apps</b> → <b>Connect an app</b>. Dê um nome qualquer.</li>
+      <li>Na página do app, troque de <b>Production</b> para <b>Sandbox</b> e crie um Sandbox. Nele não precisa mandar o app para análise.</li>
+      <li>Em <b>Products</b>, adicione <b>Login Kit</b> e <b>Content Posting API</b>. Deixe o <b>Direct Post</b> desligado.</li>
+      <li>No Login Kit, escolha a plataforma <b>Desktop</b> e cole este endereço em <b>Redirect URI</b>:<br><input type="text" id="retorno" readonly value="{{ retorno }}" aria-label="Redirect URI"> <button type="button" class="btn cinza copiar" data-alvo="retorno">Copiar</button></li>
+      <li>Em <b>Scopes</b>, confira se aparecem <b>user.info.basic</b> e <b>video.upload</b>.</li>
+      <li>Em <b>Sandbox settings → Target users</b>, adicione a sua conta do TikTok. Salve tudo (<b>Apply changes</b>).</li>
+      <li>Copie o <b>Client key</b> e o <b>Client secret</b> do Sandbox para cá:</li></ol>
+    <label for="ck">Client key</label><input type="text" id="ck" name="tiktok_client_key" autocomplete="off" placeholder="{{ s.tiktok_client_key or 'cole aqui' }}">
+    <label for="cs">Client secret</label><input type="password" id="cs" name="tiktok_client_secret" autocomplete="off" placeholder="{{ 'salvo (cole outro para trocar)' if s.tiktok_client_secret else 'cole aqui' }}">
+    <p><button class="btn principal" name="acao" value="conectar">Salvar e entrar no TikTok</button></p></details>
+  <p class="mini">Por que não posta direto? Sem auditoria, o TikTok só aceita post automático em conta privada, e as regras deles não aprovam ferramenta feita só para a própria conta. No rascunho, quem publica é você, e você escolhe quem vê.</p></form>
+<script>document.querySelectorAll('.copiar').forEach(b=>b.addEventListener('click',()=>{const t=document.getElementById(b.dataset.alvo);t.focus();t.setSelectionRange(0,t.value.length);if(document.execCommand('copy')){const a=b.textContent;b.textContent='Copiado ✓';setTimeout(()=>b.textContent=a,2000)}}));</script>
+{% endblock %}

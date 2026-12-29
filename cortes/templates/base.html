@@ -5,7 +5,7 @@
 <body>
 <nav>
   <div class="logo">Cortes Roblox<small>{{ s.youtube_canal if s.canal_confirmado and s.youtube_canal else 'YouTube Shorts' }}</small></div>
-  {% for url, chave, nome in [('/', 'inicio', '🏠 Início'), ('/enviar', 'enviar', '✂️ Enviar vídeo'), ('/buscar', 'buscar', '🔎 Buscar vídeos'), ('/cortes', 'cortes', '🎬 Cortes'), ('/em-alta', 'em_alta', '🔥 Em alta'), ('/resultados', 'resultados', '📈 Resultados'), ('/canal', 'canal', '📺 Canal do YouTube'), ('/ajustes', 'ajustes', '⚙️ Configurações')] %}
+  {% for url, chave, nome in [('/', 'inicio', '🏠 Início'), ('/enviar', 'enviar', '✂️ Enviar vídeo'), ('/buscar', 'buscar', '🔎 Buscar vídeos'), ('/cortes', 'cortes', '🎬 Cortes'), ('/em-alta', 'em_alta', '🔥 Em alta'), ('/resultados', 'resultados', '📈 Resultados'), ('/canal', 'canal', '📺 Canal do YouTube'), ('/tiktok', 'tiktok', '🎵 TikTok'), ('/ajustes', 'ajustes', '⚙️ Configurações')] %}
   <a href="{{ url }}" class="{{ 'ativo' if menu == chave }}">{{ nome }}</a>{% endfor %}
 </nav>
 <main>

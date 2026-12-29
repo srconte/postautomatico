@@ -44,6 +44,8 @@ def publicar(c: db.Corte) -> db.Corte:
         if not c.arquivo or not video.exists():
             c.tentativas = 3
             raise RuntimeError("o arquivo deste corte não está mais no servidor. Crie o corte de novo.")
+        if settings().tiktok_ligado and not settings().modo_teste:
+            db.tiktok_pedir(c.id)   # vai junto, mas um não atrapalha o outro
         c.id_externo, c.link = youtube.YouTube().publicar(c, video)
         c.status, c.erro, c.publicado_em = db.PUBLICADO, "", db.agora().isoformat()
         log.info("Publicado #%s %s", c.id, c.link)

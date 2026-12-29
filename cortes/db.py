@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS cortes (
 CREATE INDEX IF NOT EXISTS idx_cortes_status ON cortes(status, agendado_para);
 CREATE INDEX IF NOT EXISTS idx_cortes_video ON cortes(video_id);
 CREATE TABLE IF NOT EXISTS fontes (yt TEXT PRIMARY KEY, quando TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tiktok (
+    corte_id INTEGER PRIMARY KEY, status TEXT NOT NULL, publish_id TEXT DEFAULT '', erro TEXT DEFAULT '',
+    tentativas INTEGER DEFAULT 0, quando TEXT NOT NULL, proxima TEXT DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS uso_ia (
     id INTEGER PRIMARY KEY AUTOINCREMENT, quando TEXT NOT NULL, provedor TEXT NOT NULL, modelo TEXT DEFAULT '',
     tarefa TEXT DEFAULT '', entrada INTEGER DEFAULT 0, saida INTEGER DEFAULT 0, custo_usd REAL DEFAULT 0,
@@ -189,6 +193,8 @@ def cortes(*status: str, video_id: int | None = None, limite: int = 500) -> list
 def apagar(o) -> None:
     with conexao() as con:
         con.execute(f"DELETE FROM {_TABELA[type(o)]} WHERE id=?", (o.id,))
+        if isinstance(o, Corte):
+            con.execute("DELETE FROM tiktok WHERE corte_id=?", (o.id,))
 
 
 # ---------- fila de criação ----------
@@ -235,6 +241,31 @@ def horarios_ocupados() -> set[str]:
     with conexao() as con:
         return {r[0] for r in con.execute("SELECT agendado_para FROM cortes WHERE status IN (?,?,?) OR status_depois=?",
                                           (APROVADO, PUBLICANDO, PUBLICADO, APROVADO))}
+
+
+# ---------- TikTok (tabela à parte: o envio dele não mexe no do YouTube) ----------
+def tiktok_pedir(cid: int, de_novo: bool = False) -> None:
+    """Põe o corte na fila do TikTok, uma vez só."""
+    with conexao() as con:
+        if de_novo:   # mantém o publish_id: antes de reenviar, confere se a tentativa anterior chegou
+            con.execute("UPDATE tiktok SET status='pendente', erro='', tentativas=0, proxima='' WHERE corte_id=? AND status='erro'", (cid,))
+        con.execute("INSERT OR IGNORE INTO tiktok (corte_id, status, quando) VALUES (?, 'pendente', ?)", (cid, agora().isoformat()))
+
+
+def tiktok_mudar(cid: int, **campos) -> None:
+    with conexao() as con:
+        con.execute(f"UPDATE tiktok SET {','.join(f'{k}=?' for k in campos)} WHERE corte_id=?", [*campos.values(), cid])
+
+
+def tiktok_lista(*status: str) -> list[dict]:
+    with conexao() as con:
+        return [dict(r) for r in con.execute(f"SELECT * FROM tiktok WHERE status IN ({','.join('?' * len(status))}) "
+                                             "ORDER BY quando, corte_id", status)]
+
+
+def tiktok_acordar() -> None:
+    with conexao() as con:
+        con.execute("UPDATE tiktok SET proxima='' WHERE status='pendente'")
 
 
 def marcar_fonte(yt: str) -> None:
