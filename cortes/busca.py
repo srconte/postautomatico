@@ -352,8 +352,8 @@ def _garimpo() -> dict:
 def _consultas() -> list[tuple[str, int]]:
     """Tudo o que dá para tentar, do mais recente ao mais antigo: (palavras, quantos dias para trás)."""
     foco, jogos = settings().busca_palavras, [f"roblox {j['nome']}" for j in radar.dados()["jogos"][:12]]
-    temas = [f"{b} {ASSUNTOS[(i + salto) % len(ASSUNTOS)]}" for salto in (0, 3) for i, b in enumerate(([foco] if foco else []) + jogos)]
-    temas += [f"roblox {a}" for a in ASSUNTOS]
+    temas = [f"roblox {a}" for a in ASSUNTOS]   # primeiro as gerais: vale qualquer jogo
+    temas += [f"{b} {ASSUNTOS[(i + salto) % len(ASSUNTOS)]}" for salto in (0, 3) for i, b in enumerate(([foco] if foco else []) + jogos)]
     return [(t, dias) for dias in (30, 365, 1500) for t in dict.fromkeys(temas)]
 
 

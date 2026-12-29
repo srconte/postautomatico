@@ -47,7 +47,7 @@ A lista também mostra vídeos que estão estourando mas dependem de autorizaç�
 Ligado em *Faz tudo e posta sozinho*, ele trabalha de hora em hora:
 
 1. Se faltam Shorts para os próximos 2 dias, procura pelos jogos que estão em alta no Roblox (ou pelo assunto que você escolher).
-   Não achou? Insiste a cada hora com outros jogos, assuntos e períodos (até 4 anos atrás), por até 60 buscas por dia. No dia
+   Não achou? Vale qualquer jogo de Roblox: insiste a cada hora com outros jogos, assuntos e períodos (até 4 anos atrás), por até 60 buscas por dia. No dia
    seguinte, continua de onde parou.
 2. Dá uma força a cada vídeo: views por dia, quanto passou do tamanho do canal, reação do público e jogo do momento.
 3. A IA descarta compilação, repost e vídeo que não rende, e escolhe o melhor.
