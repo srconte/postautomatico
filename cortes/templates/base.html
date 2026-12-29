@@ -16,6 +16,11 @@
     <div class="prog-barra"><div id="prog-cheio"></div></div>
     <div class="prog-etapa"><span id="prog-etapa"></span> <small id="prog-detalhe"></small></div>
   </div>
+  <div id="pc" class="progresso" hidden>
+    <div class="prog-topo"><b id="pc-titulo"></b><span id="pc-pct"></span></div>
+    <div class="prog-barra" id="pc-barra"><div id="pc-cheio"></div></div>
+    <div class="prog-etapa" id="pc-etapa"></div>
+  </div>
   {% if msg %}<div class="faixa {{ 'teste' if msg[:1] in '❌⚠' else 'ok' }}" role="status">{{ msg }}</div>{% endif %}
   {% block corpo %}{% endblock %}
 </main>
@@ -23,7 +28,13 @@
 (function(){
   const el=id=>document.getElementById(id), caixa=el('progresso');
   const tempo=s=>s>=60?Math.floor(s/60)+' min':s+' s';
-  let titulo=null;
+  let titulo=null, baixando=null;
+  function noPc(p){   // o que o ajudante está baixando no computador do dono
+    el('pc').hidden=!p; if(!p) return;
+    const tem=p.porcentagem!==null;
+    el('pc-titulo').textContent='💻 '+p.nome; el('pc-etapa').textContent=p.etapa;
+    el('pc-pct').textContent=tem?p.porcentagem+'%':''; el('pc-barra').hidden=!tem; el('pc-cheio').style.width=(p.porcentagem||0)+'%';
+  }
   async function olhar(){
     let e; try{ e=await (await fetch('/progresso',{cache:'no-store'})).json(); }catch(_){ return setTimeout(olhar,6000); }
     const recente=e.fim && Date.now()/1000-e.fim<60;
@@ -36,10 +47,12 @@
       el('prog-etapa').textContent=e.etapa||''; el('prog-detalhe').textContent=e.detalhe?'· '+e.detalhe:'';
       el('prog-tempo').textContent=(e.porcentagem||0)+'%'+(e.segundos?' · '+tempo(e.segundos):'')+(e.fila?' · mais '+e.fila+' na fila':'');
     }
+    noPc(e.pc);
     // terminou uma tarefa: mostra o resultado, mas sem apagar o que você está escrevendo
     const agora=e.ativo?e.titulo+e.inicio:'';
-    if(titulo&&agora!==titulo&&window.recarregar!==false&&![...document.querySelectorAll('video')].some(v=>!v.paused)) return location.replace(location.pathname+(location.search.replace(/([?&])msg=[^&]*/,'$1')||''));
-    titulo=agora; setTimeout(olhar,e.ativo?2000:6000);
+    const pc=e.pc?e.pc.id:null;
+    if(((titulo&&agora!==titulo)||(baixando&&pc!==baixando))&&window.recarregar!==false&&![...document.querySelectorAll('video')].some(v=>!v.paused)) return location.replace(location.pathname+(location.search.replace(/([?&])msg=[^&]*/,'$1')||''));
+    titulo=agora; baixando=pc; setTimeout(olhar,e.ativo||e.pc?2000:6000);
   }
   olhar();
 })();

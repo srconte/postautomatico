@@ -135,7 +135,7 @@ def _achar(x):
 
 @app.get("/progresso")
 def ver_progresso(_=Depends(autenticar)):
-    return JSONResponse({**progresso.ler(), "fila": db.na_espera()})
+    return JSONResponse({**progresso.ler(), "fila": db.na_espera(), "pc": ajudante.andamento()})
 
 
 # ======================================================================
@@ -261,7 +261,7 @@ def pagina_buscar(request: Request, _=Depends(autenticar)):
     for x in r["videos"]:
         x["usado"] = db.fonte_usada(x["id"])
     return render(request, "buscar.html", "buscar", "Buscar vídeos", r=r, canais=busca.canais(), piloto=busca.situacao(), falta_piloto=busca.falta_para_ligar(),
-                  ajudante={"visto": ajudante.visto(), "ligado": ajudante.ligado(), "chave": ajudante.chave()},
+                  ajudante={"visto": ajudante.visto(), "ligado": ajudante.ligado(), "velho": ajudante.desatualizado(), "chave": ajudante.chave()},
                   painel=f"{request.headers.get('x-forwarded-proto', request.url.scheme)}://{request.url.netloc}", windows="Windows" in request.headers.get("user-agent", ""))
 
 
@@ -332,8 +332,8 @@ def so_ajudante(x_ajudante: str = Header("")) -> None:
 
 
 @app.get("/ajudante/tarefa")
-def ajudante_tarefa(_=Depends(so_ajudante)):
-    ajudante.sinal()
+def ajudante_tarefa(x_versao: int = Header(1), _=Depends(so_ajudante)):
+    ajudante.sinal(x_versao)
     return ajudante.tarefa()
 
 
@@ -349,6 +349,16 @@ async def ajudante_pedaco(vid: int, parte: str, pos: int, request: Request, _=De
         raise HTTPException(507, "Sem espaço na VPS")
     arq.touch()
     return await _anexar(arq, pos, request)
+
+
+@app.post("/ajudante/{vid}/progresso")
+def ajudante_progresso(vid: int, etapa: str, pct: int, x_versao: int = Header(1), _=Depends(so_ajudante)):
+    try:
+        ajudante.andou(vid, etapa, pct)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    ajudante.sinal(x_versao)
+    return {"ok": True}
 
 
 @app.post("/ajudante/{vid}/fim")

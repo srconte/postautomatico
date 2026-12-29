@@ -202,6 +202,11 @@ def proximo_corte() -> Corte | None:
     return next(iter(_buscar(Corte, "WHERE status=? ORDER BY status_depois='' , nota DESC, id LIMIT 1", (NA_FILA,))), None)
 
 
+def esperando_pc() -> Video | None:
+    """O próximo que o ajudante, no computador do dono, vai baixar."""
+    return next(iter(_buscar(Video, "WHERE status=? ORDER BY id LIMIT 1", (NO_PC,))), None)
+
+
 def proximo_video() -> Video | None:
     return next(iter(_buscar(Video, "WHERE status=? ORDER BY id LIMIT 1", (NA_FILA,))), None)
 

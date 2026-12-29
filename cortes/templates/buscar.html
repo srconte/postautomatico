@@ -8,7 +8,8 @@
   {% if ajudante.ligado %}<p>Os vídeos são baixados pela internet deste computador e entregues na VPS sozinhos.</p>
   {% elif ajudante.visto %}<p>Último sinal: {{ ajudante.visto|data }}. Ligue o computador em que ele foi instalado. Se já estiver ligado, instale de novo com o comando abaixo.</p>
   {% else %}<p>O YouTube costuma barrar download feito por VPS. O ajudante resolve: baixa pela sua internet de casa e entrega na VPS. Você instala uma vez, e ele abre sozinho com o computador.</p>{% endif %}
-  <details {{ 'open' if not ajudante.visto }}><summary><b>{{ 'Instalar de novo ou remover' if ajudante.visto else 'Como instalar' }}</b></summary>
+  {% if ajudante.velho %}<div class="faixa teste"><b>Atualize o ajudante</b> para ver a porcentagem do download: copie o comando abaixo e rode de novo no computador.</div>{% endif %}
+  <details {{ 'open' if not ajudante.visto or ajudante.velho }}><summary><b>{{ 'Instalar de novo ou remover' if ajudante.visto else 'Como instalar' }}</b></summary>
   {% macro comando(id, texto) %}<textarea id="{{ id }}" readonly rows="3" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;min-height:0" onclick="this.select();document.execCommand('copy');document.getElementById('{{ id }}-ok').textContent='Copiado ✓'">{{ texto }}</textarea><span class="mini" id="{{ id }}-ok" role="status">Toque no comando para copiar</span>{% endmacro %}
   {% for so in (['windows', 'mac'] if windows else ['mac', 'windows']) %}{% if so == 'mac' %}
   <h4 style="margin:16px 0 4px">Mac</h4><p class="mini">Abra o app <b>Terminal</b> (⌘ + espaço, digite Terminal), cole e aperte Enter.</p>

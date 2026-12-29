@@ -10,6 +10,7 @@ import re
 import secrets
 import shutil
 import threading
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -17,6 +18,9 @@ from . import busca, db, midia, oficina
 from .config import DIR_CONFIG, FOLGA_DISCO, settings
 
 PARTES = ("video", "audio")
+VERSAO = 2   # a do ajudante.js: quem tem uma mais velha é avisado no painel
+ETAPAS = {"video": "Baixando o vídeo", "audio": "Baixando o som", "entregando": "Entregando na VPS"}
+_andamento: dict = {}
 _trava = threading.Lock()
 
 
@@ -71,10 +75,38 @@ def esquecer() -> None:
             db.salvar(v)
 
 
-def sinal() -> None:
+def desatualizado() -> bool:
+    return bool(visto()) and _ler().get("versao", 1) < VERSAO
+
+
+def andou(vid: int, etapa: str, pct: int) -> None:
+    esperando(vid)
+    if etapa not in ETAPAS:
+        raise LookupError("etapa desconhecida")
+    _andamento.update(id=vid, etapa=etapa, pct=max(0, min(100, pct)), quando=time.time())
+
+
+def andamento() -> dict | None:
+    """Para a barra do painel: o que o computador está baixando, ou por que ainda não começou."""
+    v = db.esperando_pc()
+    if not v:
+        return None
+    r = {"id": v.id, "nome": v.nome, "porcentagem": None}
+    a = dict(_andamento)   # outra tarefa pode limpar no meio
+    if a.get("id") == v.id and time.time() - a["quando"] < 60:
+        return {**r, "etapa": ETAPAS[a["etapa"]], "porcentagem": a["pct"]}
+    if not ligado():
+        return {**r, "etapa": "O ajudante não está conectado. Ligue o computador em que ele foi instalado."}
+    if desatualizado():
+        return {**r, "etapa": "O computador está cuidando disso. Para ver a porcentagem, atualize o ajudante em Buscar vídeos."}
+    return {**r, "etapa": "O computador está conectado e começa em até 1 minuto."}
+
+
+def sinal(versao: int | None = None) -> None:
     primeira = not visto()
     with _trava:
-        _gravar({**_ler(), "visto": db.agora().isoformat()})
+        d = _ler()
+        _gravar({**d, "visto": db.agora().isoformat(), "versao": versao or d.get("versao", 1)})
     if primeira:  # acabou de instalar: retoma o que o YouTube tinha bloqueado
         limite = (db.agora() - timedelta(days=3)).isoformat()
         for v in db.videos(50):
@@ -85,7 +117,7 @@ def sinal() -> None:
 
 
 def tarefa() -> dict:
-    v = min((v for v in db.videos(200) if v.status == db.NO_PC), key=lambda v: v.id, default=None)
+    v = db.esperando_pc()
     return {"id": v.id, "yt": busca.id_do_video(v.opcoes["yt"])} if v else {}
 
 
@@ -107,6 +139,8 @@ def cabe() -> bool:
 
 
 def _largar(vid: int) -> None:
+    if _andamento.get("id") == vid:
+        _andamento.clear()
     for parte in PARTES:
         parcial(vid, parte).unlink(missing_ok=True)
 

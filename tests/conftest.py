@@ -12,7 +12,7 @@ import subprocess
 
 import pytest
 
-from cortes import config, db
+from cortes import ajudante, config, db
 
 
 @pytest.fixture(autouse=True)
@@ -21,6 +21,7 @@ def limpo():
     shutil.rmtree(config.DIR_DADOS, ignore_errors=True)
     config._cache = None
     config.settings()
+    ajudante._andamento.clear()
     yield
 
 

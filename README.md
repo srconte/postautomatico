@@ -64,6 +64,7 @@ Quando o YouTube barra a VPS, um domínio não resolve: o endereço (IP) de quem
 que roda no seu Mac ou Windows, baixa pela sua internet os vídeos que o painel pediu e entrega na VPS. O resto segue automático.
 
 - **Instalar:** copie o comando que aparece em *Buscar vídeos* e cole no Terminal (Mac) ou no PowerShell (Windows).
+- **Acompanhar:** a barra no alto do painel mostra a porcentagem, ou avisa se o computador está desconectado.
 - **Funciona** enquanto o computador estiver ligado e com internet. Se desligar, os pedidos esperam.
 - **Segurança:** ele tem uma chave própria, que não abre o painel. Só aceita da VPS o código de um vídeo do YouTube, só conversa com
   o painel (e com o YouTube, pelo yt-dlp) e só mexe na própria pasta. Não usa sua conta nem seus cookies.
