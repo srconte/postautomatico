@@ -86,6 +86,23 @@ def test_vagas_seguem_os_horarios_do_painel():
     assert {v[11:16] for v in vagas} == {"09:30", "21:00"} and vagas == sorted(set(vagas))
 
 
+def test_no_maximo_2_por_dia_da_mesma_pessoa():
+    config.salvar_ajustes({"horarios": "10:00, 14:00, 18:00, 22:00"})
+    ze, ana, meu = (db.salvar(db.Video(nome="v", opcoes=o)).id for o in ({"yt": "a", "canal": "Z"}, {"yt": "b", "canal": "A"}, {}))
+    cortes = [publicador.aprovar(corte(titulo=f"{v}{i}", video_id=v)) for v in (ze, ana) for i in range(6)]
+    for v in (ze, ana):
+        dias = [c.agendado_para[:10] for c in cortes if c.video_id == v]
+        assert len(dias) == 6 and max(dias.count(d) for d in dias) == 2
+    assert len({c.agendado_para for c in cortes}) == 12
+    do_ze = [c for c in cortes if c.video_id == ze]
+    do_ze[0].agendado_para = ""                                               # reagendar: ele mesmo não conta contra si
+    assert publicador.aprovar(do_ze[0]).agendado_para[:10] <= do_ze[2].agendado_para[:10]
+    depois = datetime.fromisoformat(max(c.agendado_para for c in cortes))
+    seus = [publicador.aprovar(corte(titulo=f"m{i}", video_id=meu)).agendado_para for i in range(20)]
+    livres = [d[:10] for d in seus if datetime.fromisoformat(d) > depois + timedelta(days=1)]
+    assert max(livres.count(d) for d in livres) == 4                          # vídeo seu não tem limite
+
+
 def test_mede_ensina_a_ia_e_avisa_quando_fica_privado(google):
     config.salvar_ajustes(LIGADO)
     for i in range(5):

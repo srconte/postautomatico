@@ -70,6 +70,7 @@ CAMPOS = {
 SEGREDOS = {"anthropic_api_key", "openai_api_key", "gemini_api_key", "youtube_client_secret", "youtube_refresh_token",
             "tiktok_client_secret", "tiktok_refresh_token"}
 NOTA_MINIMA = 65   # abaixo disso o piloto automático não posta sozinho
+POR_PESSOA = 2     # variedade: máximo por dia da mesma pessoa, tanto de vídeos baixados quanto de Shorts postados
 DIAS_LIMPEZA = 3   # prazo máximo na VPS depois de pronto/publicado (sai antes se o YouTube já confirmou)
 FOLGA_DISCO = 3 * 1024 ** 3   # sempre sobra isso livre na VPS (os outros projetos precisam)
 

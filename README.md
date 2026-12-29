@@ -52,6 +52,9 @@ Ligado em *Faz tudo e posta sozinho*, ele trabalha de hora em hora:
 4. Baixa, corta (até 6 por vídeo) e monta só os cortes com nota 65 ou mais.
 5. A IA olha cada Short pronto. Aprovado, entra na agenda. Reprovado, fica em *Cortes* esperando você.
 
+**Variedade:** no máximo 2 por dia da mesma pessoa, tanto nos vídeos baixados quanto nos Shorts agendados. Entre os bons, vai primeiro
+quem apareceu menos na semana. Se só houver uma pessoa disponível, sobram horários vazios. Vídeo que você mesmo envia não entra no limite.
+
 Limites: 3 vídeos por dia, até 45 minutos cada. Ele para sozinho se o YouTube bloquear o download (e não houver ajudante) ou travar os Shorts em privado.
 No modo *Acha e corta, eu aprovo*, nada sai antes de você assistir.
 

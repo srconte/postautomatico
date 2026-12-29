@@ -16,13 +16,14 @@ import shutil
 import subprocess
 import sys
 import threading
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from . import db, desempenho, midia, progresso, radar, roblox, youtube
-from .config import DIR_DADOS, FOLGA_DISCO, salvar_ajustes, settings
+from . import db, desempenho, midia, progresso, publicador, radar, roblox, youtube
+from .config import DIR_DADOS, FOLGA_DISCO, POR_PESSOA, salvar_ajustes, settings
 from .llm import gerar_estruturado
 
 log = logging.getLogger(__name__)
@@ -152,9 +153,18 @@ def procurar(palavras: str = "", dias: int = 30) -> dict:
         grupo.sort(key=lambda x: -x["forca"])
     um_por_canal = list({x["canal_id"]: x for x in reversed(pedir_antes)}.values())[::-1]
     r = {"so_br": True, "quando": db.agora().isoformat(), "palavras": palavras or "em alta: " + ", ".join(lista), "dias": dias,
-         "videos": livres[:40], "pedir": sorted(um_por_canal, key=lambda x: -x["forca"])[:9]}
+         "videos": _misturar(livres)[:40], "pedir": sorted(um_por_canal, key=lambda x: -x["forca"])[:9]}
     _arquivo().write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
     return r
+
+
+def _misturar(lista: list[dict]) -> list[dict]:
+    """Primeiro até 4 de cada pessoa, depois o resto: um canal só não toma a lista toda."""
+    vistos, frente, resto = Counter(), [], []
+    for x in lista:
+        vistos[x["canal_id"]] += 1
+        (frente if vistos[x["canal_id"]] <= 4 else resto).append(x)
+    return frente + resto
 
 
 def _jogo(x: dict) -> tuple[str, str]:
@@ -202,7 +212,7 @@ def pedir(endereco: str, auto: bool = False) -> db.Video:
         credito += " (licença Creative Commons CC BY, com cortes)"
     db.marcar_fonte(vid)
     return db.salvar(db.Video(nome=x["titulo"], duracao=x["segundos"], jogo_link=link, jogo_nome=roblox.nome_do_jogo(link) or nome,
-                              credito=credito, opcoes={**OPCOES, "yt": vid, "origem": x["descricao"][:500], "auto": auto,
+                              credito=credito, opcoes={**OPCOES, "yt": vid, "canal": x["canal_id"], "origem": x["descricao"][:500], "auto": auto,
                                                        "quantidade": CORTES_POR_VIDEO if auto else 0}))
 
 
@@ -279,7 +289,7 @@ def _automatico() -> db.Video | None:
     if any(v.status in (db.ANALISANDO, db.CORTANDO, db.NO_PC) for v in ultimos):
         return None
     if s.piloto:
-        cheio = len(db.cortes(db.APROVADO)) >= DIAS_ESTOQUE * len(s.lista_horarios)
+        cheio = not publicador.tem_vaga(DIAS_ESTOQUE)
     else:
         cheio = len(db.cortes(db.AGUARDANDO, db.APROVADO)) >= ESTOQUE
     if cheio:
@@ -296,7 +306,7 @@ def _automatico() -> db.Video | None:
         return None
     x = _candidato()
     if not x:
-        _anotar("Procurei e não achei vídeo novo liberado. Cadastre canais que te autorizam: eles entram na busca na hora.")
+        _anotar(f"Procurei e não achei vídeo novo liberado de outras pessoas (vão no máximo {POR_PESSOA} por dia de cada uma). Cadastre canais que te autorizam: eles entram na busca na hora.")
         return None
     v = pedir(x["id"], auto=True)
     _anotar(f"Escolhi “{v.nome[:80]}” ({x['por_dia']} views por dia).")
@@ -319,15 +329,31 @@ def _candidato() -> dict | None:
 
 def _melhor(r: dict) -> dict | None:
     """O melhor vídeo ainda não usado desta busca. Os que a IA recusar não voltam a ser perguntados."""
+    hoje, semana, jogos = _usados()
+    piloto, cabe = settings().piloto, {}
+
+    def varia(quem: str) -> bool:
+        if quem not in cabe:   # a mesma pessoa não passa do limite do dia, nem no download nem na agenda
+            cabe[quem] = hoje[quem] < POR_PESSOA and (not piloto or publicador.tem_vaga(DIAS_ESTOQUE, quem))
+        return cabe[quem]
     lista = [x for x in r["videos"] if 240 <= x["segundos"] <= 2700 and not x.get("recusado") and not db.fonte_usada(x["id"])
-             and pode_usar(x)][:15]
+             and pode_usar(x) and varia(x["canal_id"])][:15]
     if not lista:
         return None
     bons = _preferir(lista)
     for x in lista:
         x["recusado"] = x not in bons
     _arquivo().write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
-    return bons[0] if bons else None
+    # entre os que a IA aprovou, vai primeiro quem apareceu menos na semana, e depois o jogo que apareceu menos
+    return min(bons, key=lambda x: (semana[x["canal_id"]], jogos[x["jogo_nome"]]), default=None)
+
+
+def _usados() -> tuple[Counter, Counter, Counter]:
+    """Quantos vídeos já peguei: de cada pessoa em 24 horas e em 7 dias, e de cada jogo em 7 dias."""
+    dia, semana = ((db.agora() - timedelta(days=d)).isoformat() for d in (1, 7))
+    meus = [v for v in db.videos(100) if v.opcoes.get("yt") and v.status != db.ERRO and v.criado_em > semana]
+    return (Counter(db.pessoa(v.opcoes) for v in meus if v.criado_em > dia), Counter(db.pessoa(v.opcoes) for v in meus),
+            Counter(v.jogo_nome for v in meus))
 
 
 # ---------- download ----------

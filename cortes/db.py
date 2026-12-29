@@ -242,10 +242,17 @@ def vencidos(agora_iso: str) -> list[Corte]:
                    (APROVADO, agora_iso))
 
 
-def horarios_ocupados() -> set[str]:
+def agenda() -> list[tuple[int, str, str]]:
+    """O que já saiu ou vai sair: (corte, horário, pessoa que gravou)."""
     with conexao() as con:
-        return {r[0] for r in con.execute("SELECT agendado_para FROM cortes WHERE status IN (?,?,?) OR status_depois=?",
-                                          (APROVADO, PUBLICANDO, PUBLICADO, APROVADO))}
+        linhas = con.execute("SELECT c.id, c.agendado_para, v.opcoes FROM cortes c LEFT JOIN videos v ON v.id=c.video_id "
+                             "WHERE c.status IN (?,?,?) OR c.status_depois=?", (APROVADO, PUBLICANDO, PUBLICADO, APROVADO)).fetchall()
+    return [(r[0], r[1], pessoa(json.loads(r[2] or "{}"))) for r in linhas]
+
+
+def pessoa(opcoes: dict) -> str:
+    """Canal de quem gravou. Vazio = vídeo enviado por você, que não entra no limite de variedade."""
+    return opcoes.get("canal") or opcoes.get("yt") or ""
 
 
 # ---------- TikTok (tabela à parte: o envio dele não mexe no do YouTube) ----------

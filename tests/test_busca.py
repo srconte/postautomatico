@@ -2,12 +2,13 @@
 import functools
 import http.server
 import threading
+from datetime import timedelta
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from cortes import busca, config, db, midia, oficina, radar, seletor, youtube
+from cortes import busca, config, db, midia, oficina, publicador, radar, seletor, youtube
 from cortes.web import app
 
 LIVRE, FECHADO, PARCEIRO = "livre000001", "fechado0001", "parceiro001"
@@ -149,7 +150,7 @@ def test_piloto_espera_o_que_falta(ia, yt):
 
 def test_piloto_descansa_com_agenda_cheia_bloqueio_ou_limite(ia, yt):
     config.salvar_ajustes(PILOTO)
-    cheio = [db.salvar(db.Corte(video_id=9, inicio=0, fim=20, status=db.APROVADO)) for _ in range(6)]   # 2 dias x 3 horários
+    cheio = [db.salvar(db.Corte(video_id=9, inicio=0, fim=20, status=db.APROVADO, agendado_para=q)) for q in publicador.proximas_vagas(6)]
     assert busca.automatico() is None
     for c in cheio:
         db.apagar(c)
@@ -160,6 +161,32 @@ def test_piloto_descansa_com_agenda_cheia_bloqueio_ou_limite(ia, yt):
         db.marcar_fonte(f"x{i}")
     assert busca.automatico() is None
     assert not [p for p in yt if "/search" in str(p.url)]
+
+
+def test_piloto_varia_as_pessoas(ia):
+    config.salvar_ajustes(PILOTO)
+
+    def x(n, canal, jogo="Blox Fruits"):
+        return {"id": f"video{n:06d}", "canal_id": canal, "segundos": 900, "licenca": "creativeCommon", "titulo": "t", "descricao": "",
+                "canal": canal, "por_dia": 1, "forca": 100 - n, "jogo_nome": jogo}
+
+    def ja_peguei(canal, dias=0, jogo="Blox Fruits"):
+        db.salvar(db.Video(nome="v", status=db.PRONTO, jogo_nome=jogo, opcoes={"yt": "y", "canal": canal},
+                           criado_em=(db.agora() - timedelta(days=dias, minutes=5)).isoformat()))
+    lista = [x(0, "A"), x(1, "A"), x(2, "B"), x(3, "C", "Doors")]
+    ia["ordem"] = [0, 1, 2, 3]
+
+    def escolhe():
+        return busca._melhor({"videos": [dict(v) for v in lista]})["canal_id"]
+    assert escolhe() == "A"                                 # ninguém apareceu ainda: vai o melhor
+    ja_peguei("A")
+    assert escolhe() == "C"                                 # B e C nunca apareceram, e o jogo de C também não
+    ja_peguei("B", dias=3), ja_peguei("C", dias=2), ja_peguei("C", dias=3), ja_peguei("A")
+    lista.pop()
+    assert escolhe() == "B"
+    lista.pop()
+    assert busca._melhor({"videos": lista}) is None         # só sobrou A, que já teve 2 hoje
+    assert [v["canal_id"] for v in busca._misturar([x(i, "A") for i in range(6)] + [x(9, "B")])] == list("AAAABAA")
 
 
 def test_piloto_nao_insiste_no_que_a_ia_recusou(ia, yt):
