@@ -43,7 +43,7 @@ def iniciar() -> BackgroundScheduler:
     sched.add_job(_seguro("publicar", publicador.publicar_pendentes), "interval", minutes=1, max_instances=1, coalesce=True)
     sched.add_job(_seguro("medir", _medir), "interval", hours=1)
     sched.add_job(_seguro("radar", _radar), CronTrigger(hour=8, minute=20, timezone=fuso))
-    sched.add_job(_seguro("busca", _buscar), CronTrigger(hour=5, minute=25, timezone=fuso))
+    sched.add_job(_seguro("busca", _buscar), "interval", hours=1, max_instances=1, coalesce=True)
     sched.add_job(_seguro("limpeza", oficina.limpar), CronTrigger(hour=4, minute=10, timezone=fuso))
     sched.add_job(_seguro("limpeza", oficina.limpar))
     sched.start()

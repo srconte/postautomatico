@@ -24,7 +24,9 @@ def item(vid, licenca="youtube", canal="UC" + "x" * 22, duracao="PT25M", views=9
 
 ITENS = {LIVRE: item(LIVRE, "creativeCommon", descricao="Jogue: https://www.roblox.com/pt/games/2753915549/Blox-Fruits?x=1, valeu"),
          FECHADO: item(FECHADO, views=999999), PARCEIRO: item(PARCEIRO, canal=CANAL),
-         "curtinho001": item("curtinho001", "creativeCommon", duracao="PT40S")}
+         "curtinho001": item("curtinho001", "creativeCommon", duracao="PT40S"),
+         "ingles00001": item("ingles00001", "creativeCommon")}
+ITENS["ingles00001"]["snippet"]["defaultAudioLanguage"] = "en"
 
 
 @pytest.fixture(autouse=True)
@@ -37,11 +39,13 @@ def yt(monkeypatch):
         if "oauth2" in u:
             return httpx.Response(200, json={"access_token": "t"})
         if "/search" in u:
-            assert q["videoLicense"] == "creativeCommon"
-            return httpx.Response(200, json={"items": [{"id": {"videoId": i}} for i in (LIVRE, FECHADO, "curtinho001")]})
+            ids = (LIVRE, "curtinho001", "ingles00001") if q.get("videoLicense") == "creativeCommon" else (FECHADO, LIVRE)
+            return httpx.Response(200, json={"items": [{"id": {"videoId": i}} for i in ids]})
         if "/playlistItems" in u:
             assert q["playlistId"] == "UU" + CANAL[2:]
             return httpx.Response(200, json={"items": [{"contentDetails": {"videoId": PARCEIRO}}]})
+        if "/channels" in u and q["part"] == "statistics":
+            return httpx.Response(200, json={"items": [{"id": i, "statistics": {"subscriberCount": "2000"}} for i in q["id"].split(",")]})
         if "/channels" in u:
             return httpx.Response(200, json={"items": [{"id": CANAL, "snippet": {"title": "Parceiro|BR"}}] if q.get("forHandle") == "@parceiro" else []})
         return httpx.Response(200, json={"items": [ITENS[i] for i in q["id"].split(",") if i in ITENS]})
@@ -53,7 +57,9 @@ def yt(monkeypatch):
 
 
 def test_so_aparece_o_que_pode_ser_usado():
-    assert [x["id"] for x in busca.procurar("blox")["videos"]] == [LIVRE]
+    r = busca.procurar("blox")
+    assert [x["id"] for x in r["videos"]] == [LIVRE]
+    assert [x["id"] for x in r["pedir"]] == [FECHADO]       # estourando, mas depende de autorização
     busca.autorizar("https://www.youtube.com/@parceiro")
     assert busca.canais() == [{"id": CANAL, "nome": "Parceiro BR"}]
     assert {x["id"]: x["motivo"] for x in busca.procurar("blox")["videos"]} == {LIVRE: "Creative Commons", PARCEIRO: "canal autorizado"}
@@ -88,16 +94,86 @@ def test_ids_de_video():
             busca.id_do_video(ruim)
 
 
-def test_automatico_faz_um_por_dia_e_nao_repete():
+def test_busca_pelos_jogos_em_alta_e_ordena_pela_forca():
+    assert busca.termos() == ["roblox gameplay"]
+    radar._arquivo().write_text('{"quando": "", "shorts": [], "jogos": [{"nome": "Blox Fruits", "link": "L"}, {"nome": "Brookhaven", "link": "X"}]}')
+    config.salvar_ajustes({"busca_palavras": "roblox terror"})
+    assert busca.termos() == ["roblox terror", "roblox Blox Fruits", "roblox Brookhaven"]
+    base = {"views": 10_000, "por_dia": 1000, "inscritos": 1_000_000, "likes": 100, "comentarios": 0, "jogo_nome": ""}
+    normal = busca.forca(base, {"Blox Fruits"})
+    assert busca.forca({**base, "inscritos": 1000}, set()) > normal                    # canal pequeno com vídeo que estourou
+    assert busca.forca({**base, "por_dia": 90_000}, set()) > normal
+    assert busca.forca({**base, "jogo_nome": "Blox Fruits"}, {"Blox Fruits"}) == pytest.approx(normal + 10, abs=0.11)
+    maximo = busca.forca({"views": 10**8, "por_dia": 10**7, "inscritos": 10, "likes": 10**8, "comentarios": 0, "jogo_nome": "a"}, {"a"})
+    assert maximo == 100
+
+
+@pytest.fixture
+def ia(monkeypatch):
+    """IA de mentira para o piloto. Mude resposta[...] para testar as recusas."""
+    config.salvar_ajustes({"anthropic_api_key": "a"})
+    resposta = {"ordem": [0], "nota": 90, "publicar": True, "chamadas": []}
+
+    def falso(sistema, pedido, formato, tarefa="leve"):
+        resposta["chamadas"].append(formato.__name__)
+        if formato is busca.Preferidos:
+            return formato(ordem=resposta["ordem"])
+        if formato is seletor.Conferencia:
+            return formato(pode_publicar=resposta["publicar"], problema="" if resposta["publicar"] else "aparece um telefone")
+        if formato is seletor.Escolha:
+            return formato(cortes=[seletor.Escolhido(
+                candidato=0, inicio=a, fim=a + 14, climax=a + 12, abrir_pelo_climax=False, layout="cheio", foco_x=0.5, gancho="Olha isso",
+                titulo=f"Corte {a}", descricao="Quase.", hashtags=[], textos_na_tela=[], nota=n)
+                for a, n in ((8, resposta["nota"]), (33, 40))])
+        return seletor.Camera(tem_camera=False, x=0, y=0, w=0, h=0)
+    for m in (busca, seletor):
+        monkeypatch.setattr(m, "gerar_estruturado", falso)
+    return resposta
+
+
+PILOTO = {"busca_automatica": True, "aprovar_cortes": False, "modo_teste": False, "canal_confirmado": True, "publico": "geral"}
+
+
+def test_piloto_espera_o_que_falta(ia, yt):
     assert busca.automatico() is None                       # desligado de fábrica
-    config.salvar_ajustes({"busca_automatica": True})
-    assert busca.automatico().opcoes["yt"] == LIVRE
-    db.apagar(db.videos()[0])
-    assert busca.automatico() is None                       # já usado
-    busca.autorizar("@parceiro")
+    for falta, texto in (({"canal_confirmado": False}, "canal"), ({"publico": ""}, "crianças"), ({"modo_teste": True}, "modo teste")):
+        config.salvar_ajustes({**PILOTO, **falta})
+        assert texto in busca.falta_para_ligar() and busca.automatico() is None
+    assert not [p for p in yt if "/search" in str(p.url)]   # nem gastou cota
+    config.salvar_ajustes(PILOTO)
+    assert busca.falta_para_ligar() == "" and busca.automatico().opcoes["auto"]
+
+
+def test_piloto_descansa_com_agenda_cheia_bloqueio_ou_limite(ia, yt):
+    config.salvar_ajustes(PILOTO)
+    cheio = [db.salvar(db.Corte(video_id=9, inicio=0, fim=20, status=db.APROVADO)) for _ in range(6)]   # 2 dias x 3 horários
+    assert busca.automatico() is None
+    for c in cheio:
+        db.apagar(c)
+    v = db.salvar(db.Video(nome="x", status=db.ERRO, erro="O YouTube bloqueou o download porque", opcoes={"auto": True}))
+    assert busca.automatico() is None and "Tento de novo amanhã" in busca.situacao()["texto"]
+    db.apagar(v)
+    for i in range(busca.MAX_POR_DIA):
+        db.marcar_fonte(f"x{i}")
+    assert busca.automatico() is None
+    assert not [p for p in yt if "/search" in str(p.url)]
+
+
+def test_piloto_nao_insiste_no_que_a_ia_recusou(ia, yt):
+    config.salvar_ajustes(PILOTO)
+    ia["ordem"] = []
+    assert busca.automatico() is None and "não achei" in busca.situacao()["texto"]
+    antes = len(yt), len(ia["chamadas"])
+    assert busca.automatico() is None and (len(yt), len(ia["chamadas"])) == antes
+
+
+def test_piloto_no_modo_eu_aprovo_nao_agenda(ia):
+    config.salvar_ajustes({**PILOTO, "aprovar_cortes": True, "publico": "", "canal_confirmado": False})
+    assert busca.automatico() is not None
     for i in range(busca.ESTOQUE):
         db.salvar(db.Corte(video_id=9, inicio=0, fim=20, status=db.AGUARDANDO))
-    assert busca.automatico() is None                       # estoque cheio
+    db.apagar(db.videos()[0])
+    assert busca.automatico() is None
 
 
 @pytest.fixture
@@ -123,6 +199,39 @@ def test_baixa_corta_e_poe_o_credito(servidor, monkeypatch):
     c = db.cortes(video_id=v.id)[0]
     texto = youtube.descricao_final(c)
     assert "🎥 Gravação: “Blox Fruits insano" in texto and "roblox.com/games/2753915549" in texto
+
+
+def rodar_piloto(servidor, monkeypatch):
+    monkeypatch.setattr(busca, "ENDERECO", servidor + "gameplay.mp4?v=")
+    config.salvar_ajustes({**PILOTO, "transcricao": "nao"})
+    v = busca.automatico()
+    while oficina.trabalhar_uma_vez():
+        pass
+    assert db.video(v.id).status == db.PRONTO, db.video(v.id).erro
+    return db.cortes(video_id=v.id)
+
+
+def test_piloto_do_video_em_alta_ao_agendamento(servidor, monkeypatch, ia):
+    lista = rodar_piloto(servidor, monkeypatch)
+    assert [c.nota for c in lista] == [90]                  # o de nota 40 nem foi montado
+    c = lista[0]
+    assert c.status == db.APROVADO and c.agendado_para > db.agora().isoformat()
+    assert "Canal do Zé" in c.credito and c.jogo_link.endswith("Blox-Fruits") and "Conferencia" in ia["chamadas"]
+
+
+def test_piloto_segura_o_que_a_conferencia_reprova(servidor, monkeypatch, ia):
+    ia["publicar"] = False
+    c = rodar_piloto(servidor, monkeypatch)[0]
+    assert c.status == db.AGUARDANDO and "aparece um telefone" in c.erro and not c.agendado_para
+
+
+def test_na_duvida_nao_posta(monkeypatch, tmp_path):
+    c = db.Corte(video_id=1, inicio=0, fim=20, duracao=20, nota=90)
+    assert "sem IA" in seletor.conferir(c, tmp_path / "x.mp4", [])
+    config.salvar_ajustes({"anthropic_api_key": "a"})
+    assert "não respondeu" in seletor.conferir(c, tmp_path / "nao_existe.mp4", [])
+    c.nota = 50
+    assert "abaixo" in seletor.conferir(c, tmp_path / "x.mp4", [])
 
 
 def test_bloqueio_do_youtube_vira_aviso_e_da_para_tentar_de_novo(monkeypatch):
@@ -152,6 +261,11 @@ def test_painel_da_busca():
         assert "Baixar e cortar" in web.post("/buscar", data={"acao": "procurar", "palavras": "blox"}).text
         assert "não é Creative Commons" in web.post("/buscar", data={"acao": "baixar", "video": FECHADO}).text
         assert "Na fila" in web.post("/buscar", data={"acao": "baixar", "video": LIVRE}).text
+        assert "esperando você" in web.post("/buscar", data={"acao": "automatico", "modo": "tudo"}).text
+        assert config.settings().piloto and not config.settings().modo_teste
+        assert "Piloto automático" in web.get("/").text
+        web.post("/buscar", data={"acao": "automatico", "modo": "desligado"})
+        assert not config.settings().piloto and config.settings().aprovar_cortes
         v = db.videos()[0]
         c = db.salvar(db.Corte(video_id=v.id, inicio=0, fim=20, status=db.AGUARDANDO, jogo_nome="Errado"))
         web.post(f"/video/{v.id}/jogo", data={"jogo_link": "https://www.roblox.com/games/123456/Outro", "jogo_nome": "Outro"})

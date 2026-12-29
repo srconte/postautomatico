@@ -247,6 +247,11 @@ def fonte_usada(yt: str) -> bool:
         return con.execute("SELECT 1 FROM fontes WHERE yt=?", (yt,)).fetchone() is not None
 
 
+def fontes_desde(iso: str) -> int:
+    with conexao() as con:
+        return con.execute("SELECT COUNT(*) FROM fontes WHERE quando>=?", (iso,)).fetchone()[0]
+
+
 def jogos() -> list[dict]:
     """Jogos já usados (para preencher o formulário com um clique)."""
     with conexao() as con:

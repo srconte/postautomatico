@@ -25,3 +25,13 @@
 {% for v in videos %}<tr><td><a href="/video/{{ v.id }}">{{ v.nome }}</a></td><td>{{ v.jogo_nome or '—' }}</td><td>{{ v.duracao|mmss }}</td>
 <td><span class="tag st-{{ v.status }}">{{ nome_status(v.status) }}</span></td></tr>{% endfor %}</table></div>
 {% endmacro %}
+{% macro automatico(s, piloto, falta) %}
+{% set modo = 'tudo' if s.piloto else ('aprovo' if s.baixar_youtube and s.busca_automatica else 'desligado') %}
+<form class="card" method="post" action="/buscar" style="margin-bottom:22px"><h3>🤖 Piloto automático {% if modo != 'desligado' %}<span class="{{ 'selo-falta' if falta else 'selo-ok' }}">{{ 'esperando você' if falta else 'ligado' }}</span>{% endif %}</h3>
+  {% if modo != 'desligado' and falta %}<div class="faixa teste">Para começar, {{ falta }}.</div>{% elif modo != 'desligado' and piloto.texto %}<p class="mini">{{ piloto.quando|data }}: {{ piloto.texto }}</p>{% endif %}
+  {% for k, n, d in [('tudo', 'Faz tudo e posta sozinho', 'Procura os vídeos liberados com mais cara de viral, baixa, corta, legenda, confere e posta nos seus horários. Desliga o modo teste.'), ('aprovo', 'Acha e corta, eu aprovo', 'Faz o mesmo, mas nada sai antes de você assistir.'), ('desligado', 'Desligado', 'Você escolhe os vídeos.')] %}
+  <label class="switch"><input type="radio" name="modo" value="{{ k }}" {{ 'checked' if modo == k }}> <span>{{ n }}<br><small>{{ d }}</small></span></label>{% endfor %}
+  <label for="auto_palavras">Focar em um jogo ou assunto <small>(vazio = os jogos em alta)</small></label><input type="text" id="auto_palavras" name="palavras" value="{{ s.busca_palavras }}" maxlength="80" placeholder="Ex.: roblox blox fruits">
+  <button class="btn principal" style="margin-top:14px" name="acao" value="automatico">Salvar</button>
+  <p class="mini">No “posta sozinho”, trecho fraco nem é montado, e a IA olha cada Short pronto antes de agendar. O que ela reprovar fica em 🎬 Cortes esperando você.</p></form>
+{% endmacro %}

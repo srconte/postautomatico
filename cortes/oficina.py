@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import busca, db, editor, midia, progresso, publicador, seletor, sinais, transcricao
-from .config import DIAS_LIMPEZA, settings
+from .config import DIAS_LIMPEZA, NOTA_MINIMA, settings
 
 log = logging.getLogger(__name__)
 _acordar = threading.Event()
@@ -78,6 +78,10 @@ def analisar(v: db.Video) -> None:
     if not lista:
         raise RuntimeError("não achei nenhum trecho forte neste vídeo. Conte no campo de observações o que ele tem de "
                            "bom (ex.: 'aos 12 min eu quase morro') e tente de novo.")
+    if v.opcoes.get("auto") and settings().piloto:  # ninguém vai olhar: nem gasta tempo montando os fracos
+        if not (fortes := [c for c in lista if c.nota >= NOTA_MINIMA]):
+            v.aviso = "Nenhum trecho forte o bastante para postar sozinho. O piloto vai procurar outro vídeo."
+        lista = fortes
     for c in lista:
         c.jogo_nome, c.jogo_link, c.credito = v.jogo_nome, v.jogo_link, v.credito
         c.legendas, c.pular_parado = int(v.opcoes.get("legendas", True)), int(v.opcoes.get("pular_parado", True))
@@ -119,8 +123,15 @@ def criar(c: db.Corte) -> None:
     depois, atual.status_depois, atual.tentativas = atual.status_depois, "", 0
     atual.status = db.AGUARDANDO
     db.salvar(atual)
-    if depois == db.APROVADO or (not depois and not s.aprovar_cortes):
+    if depois == db.APROVADO:
         publicador.aprovar(atual)
+    elif not depois and not s.aprovar_cortes:
+        progresso.detalhe("conferindo antes de agendar", 0.99)
+        if problema := seletor.conferir(atual, destino, fala["palavras"]):
+            atual.erro = f"Não postei sozinho: {problema}. Você decide."
+            db.salvar(atual)
+        else:
+            publicador.aprovar(atual)
 
 
 def fechar_videos() -> None:
@@ -223,6 +234,12 @@ def limpar(dias: int = DIAS_LIMPEZA) -> int:
                 arq.unlink(missing_ok=True)
             v.arquivo = ""
             db.salvar(v)
+            n += 1
+    for c in db.cortes(db.AGUARDANDO, limite=5000):  # o que o automático separou e ninguém quis em 1 semana
+        v = db.video(c.video_id)
+        if v and v.opcoes.get("auto") and c.criado_em < (db.agora() - timedelta(days=7)).isoformat():
+            apagar_arquivos(c)
+            db.apagar(c)
             n += 1
     for f in settings().dir_envios.glob("*.parcial"):  # envios abandonados no meio
         if time.time() - f.stat().st_mtime > 2 * 86400:

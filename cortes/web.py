@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -154,7 +154,8 @@ def inicio(request: Request, _=Depends(autenticar)):
     ]
     return render(request, "inicio.html", "inicio", "Início", conta=conta, passos=passos, videos=db.videos(6),
                   proximos=sorted((c for c in todos if c.status == db.APROVADO), key=lambda c: c.agendado_para)[:8],
-                  views=sum(c.views for c in todos), presos=desempenho.presos_no_privado())
+                  views=sum(c.views for c in todos), presos=desempenho.presos_no_privado(),
+                  piloto=busca.situacao(), falta_piloto=busca.falta_para_ligar())
 
 
 # ======================================================================
@@ -253,12 +254,39 @@ def pagina_buscar(request: Request, _=Depends(autenticar)):
     r = busca.dados()
     for x in r["videos"]:
         x["usado"] = db.fonte_usada(x["id"])
-    return render(request, "buscar.html", "buscar", "Buscar vídeos", r=r, canais=busca.canais())
+    return render(request, "buscar.html", "buscar", "Buscar vídeos", r=r, canais=busca.canais(), piloto=busca.situacao(), falta_piloto=busca.falta_para_ligar())
+
+
+def _procurar_agora() -> None:
+    if not radar.dados()["jogos"]:
+        radar.atualizar()
+    if busca.automatico():
+        oficina.chamar()
+
+
+def _ligar_automatico(modo: str, palavras: str, tarefas: BackgroundTasks) -> RedirectResponse:
+    """desligado | aprovo (acha e corta, você aprova) | tudo (piloto automático)"""
+    if modo not in ("desligado", "aprovo", "tudo"):
+        raise HTTPException(400, "Modo desconhecido")
+    novos = {"busca_palavras": palavras, "busca_automatica": modo != "desligado", "aprovar_cortes": modo != "tudo"}
+    if modo != "desligado":
+        novos["baixar_youtube"] = True
+    if modo == "tudo":
+        novos["modo_teste"] = False
+    config.salvar_ajustes(novos)
+    if modo == "desligado":
+        return voltar("/buscar", "Automático desligado. O que já estava agendado continua agendado.")
+    if falta := busca.falta_para_ligar():
+        return voltar("/buscar", f"⚠️ Ligado, mas ainda não começa: {falta}.")
+    tarefas.add_task(_procurar_agora)
+    r = voltar("/buscar", "✅ Ligado! Já estou procurando o primeiro vídeo.")
+    r.background = tarefas
+    return r
 
 
 @app.post("/buscar")
-def acao_buscar(acao: str = Form(...), palavras: str = Form(""), dias: int = Form(90), video: str = Form(""),
-                canal: str = Form(""), automatica: str = Form(""), _=Depends(autenticar)):
+def acao_buscar(tarefas: BackgroundTasks, acao: str = Form(...), palavras: str = Form(""), dias: int = Form(30), video: str = Form(""),
+                canal: str = Form(""), modo: str = Form(""), _=Depends(autenticar)):
     try:
         if acao == "ligar":
             config.salvar_ajustes({"baixar_youtube": True})
@@ -266,9 +294,8 @@ def acao_buscar(acao: str = Form(...), palavras: str = Form(""), dias: int = For
         if acao == "desligar":
             config.salvar_ajustes({"baixar_youtube": False, "busca_automatica": False})
             return voltar("/buscar", "Download do YouTube desligado.")
-        if acao == "automatica":
-            config.salvar_ajustes({"busca_automatica": automatica == "1", **({"busca_palavras": palavras.strip()[:80]} if palavras.strip() else {})})
-            return voltar("/buscar", "✅ Salvo.")
+        if acao == "automatico":
+            return _ligar_automatico(modo, palavras.strip()[:80], tarefas)
         if acao == "procurar":
             r = busca.procurar(palavras, min(3650, max(1, dias)))
             return voltar("/buscar", f"✅ {len(r['videos'])} vídeo(s) que podem ser usados." if r["videos"]

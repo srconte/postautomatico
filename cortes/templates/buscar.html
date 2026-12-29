@@ -1,8 +1,8 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_corte.html" import automatico %}
 {% block corpo %}
 <h1>Buscar vídeos</h1>
 <p class="sub">Acha gravações longas de Roblox que podem ser reaproveitadas, baixa, corta em Shorts e põe o crédito na descrição.</p>
-{% if not s.baixar_youtube %}
+{% if s.baixar_youtube %}{{ automatico(s, piloto, falta_piloto) }}{% else %}
 <div class="card" style="max-width:820px"><h3>Antes de ligar</h3>
   <ul style="line-height:1.6">
     <li><b>O que entra:</b> só vídeo com licença Creative Commons, que o dono liberou para reutilizar, ou de canal que você cadastrar porque te autorizou.</li>
@@ -10,13 +10,13 @@
     <li><b>Monetização:</b> corte com poucas mudanças é “conteúdo reaproveitado”, e o YouTube pode não monetizar mesmo com licença. Gravação sua não tem esse problema.</li>
     <li><b>Pode não funcionar:</b> o YouTube costuma bloquear downloads feitos de servidores.</li></ul>
   <form method="post" action="/buscar"><button class="btn principal" name="acao" value="ligar">Entendi, ligar o download</button></form></div>
-{% else %}
+{% endif %}{% if s.baixar_youtube %}
 <form method="post" action="/buscar" class="card" onsubmit="const b=this.querySelector('button');setTimeout(()=>{b.disabled=true;b.textContent='Procurando…'})">
   <input type="hidden" name="acao" value="procurar">
-  <div class="duas" style="gap:14px"><div><label for="palavras">O que procurar</label><input type="text" id="palavras" name="palavras" value="{{ r.palavras or s.busca_palavras }}" placeholder="roblox blox fruits"></div>
-  <div><label for="dias">Publicado</label><select id="dias" name="dias"><option value="7">na última semana</option><option value="30">no último mês</option><option value="90" selected>nos últimos 3 meses</option><option value="365">no último ano</option><option value="3650">em qualquer data</option></select></div></div>
+  <div class="duas" style="gap:14px"><div><label for="palavras">O que procurar</label><input type="text" id="palavras" name="palavras" placeholder="vazio = os jogos em alta agora"></div>
+  <div><label for="dias">Publicado</label><select id="dias" name="dias"><option value="7">na última semana</option><option value="30" selected>no último mês</option><option value="90">nos últimos 3 meses</option><option value="365">no último ano</option><option value="3650">em qualquer data</option></select></div></div>
   <button class="btn principal" style="margin-top:14px">Procurar</button></form>
-{% if r.quando %}<h2>Podem ser usados</h2><p class="mini">Busca “{{ r.palavras }}” de {{ r.quando|data }}, dos que mais crescem por dia para os que menos crescem.</p>
+{% if r.quando %}<h2>Podem ser usados</h2><p class="mini">Busca “{{ r.palavras }}” de {{ r.quando|data }}. Primeiro os com mais cara de viral: views por dia, tamanho do canal, reação do público e jogo do momento.</p>
 <div class="grid">{% for x in r.videos %}<div class="card">
   {% if x.capa %}<a href="https://youtu.be/{{ x.id }}" target="_blank" rel="noopener"><img src="{{ x.capa }}" alt="" loading="lazy" style="width:100%;border-radius:8px;aspect-ratio:16/9;object-fit:cover"></a>{% endif %}
   <h3 style="font-size:15px;margin:10px 0 4px"><a href="https://youtu.be/{{ x.id }}" target="_blank" rel="noopener">{{ x.titulo }}</a></h3>
@@ -24,16 +24,18 @@
   <span class="tag">{{ x.motivo }}</span> {% if x.jogo_nome %}<span class="tag">🎮 {{ x.jogo_nome }}</span>{% endif %}
   <form method="post" action="/buscar" style="margin-top:12px"><input type="hidden" name="video" value="{{ x.id }}"><button class="btn {{ 'cinza' if x.usado else 'principal' }}" name="acao" value="baixar">{{ 'Baixar de novo' if x.usado else 'Baixar e cortar' }}</button></form></div>
 {% else %}<div class="card">Nada liberado com essas palavras. Tente outras ou cadastre canais que te autorizaram.</div>{% endfor %}</div>{% endif %}
+{% if r.pedir %}<h2>Estourando, mas precisa de autorização</h2>
+<div class="card"><p style="margin-top:0">Peça para o dono do canal. Quando ele aceitar, clique em “Me autorizou” e os vídeos dele entram na busca e no automático.</p>
+  <label for="recado">Mensagem pronta (toque para copiar)</label><textarea id="recado" readonly onclick="this.select();document.execCommand('copy');document.getElementById('copiou').textContent='Copiado ✓'">Oi! Tenho um canal de cortes de Roblox no YouTube e curto muito os seus vídeos. Posso postar cortes deles, com o seu crédito e o link do vídeo original na descrição? Se topar, me responde aqui com “autorizo”. Valeu!</textarea><span class="mini" id="copiou" role="status"></span>
+  <div class="rolagem"><table>{% for x in r.pedir %}<tr><td><a href="https://www.youtube.com/channel/{{ x.canal_id }}" target="_blank" rel="noopener">{{ x.canal }}</a><br><span class="mini">{{ x.inscritos|milhar }} inscritos</span></td>
+    <td><a href="https://youtu.be/{{ x.id }}" target="_blank" rel="noopener">{{ x.titulo }}</a><br><span class="mini">{{ x.por_dia|milhar }} views por dia</span></td>
+    <td><form method="post" action="/buscar" onsubmit="return confirm('Você tem a autorização deste canal?')"><input type="hidden" name="canal" value="{{ x.canal_id }}"><button class="btn cinza" name="acao" value="autorizar">Me autorizou</button></form></td></tr>{% endfor %}</table></div></div>{% endif %}
 <div class="duas" style="margin-top:22px">
 <div class="card"><h3>Canais que me autorizaram</h3><p class="mini">Cadastre só quem te deu permissão, de preferência por escrito. Guarde o print: ele é a sua defesa se vier uma reclamação.</p>
   {% for c in canais %}<form method="post" action="/buscar" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0"><input type="hidden" name="canal" value="{{ c.id }}"><a href="https://www.youtube.com/channel/{{ c.id }}" target="_blank" rel="noopener">{{ c.nome }}</a><button class="btn cinza" name="acao" value="desautorizar">Remover</button></form>{% endfor %}
   <form method="post" action="/buscar"><label for="canal">Canal</label><input type="text" id="canal" name="canal" placeholder="youtube.com/@nome" required><button class="btn cinza" style="margin-top:8px" name="acao" value="autorizar">Tenho autorização, cadastrar</button></form>
   <form method="post" action="/buscar" style="margin-top:14px"><label for="video">Cortar um vídeo específico</label><input type="text" id="video" name="video" placeholder="https://www.youtube.com/watch?v=…" required><button class="btn cinza" style="margin-top:8px" name="acao" value="baixar">Baixar e cortar</button></form></div>
-<div class="card"><h3>Fazer sozinho</h3><form method="post" action="/buscar">
-  <label class="switch"><input type="checkbox" name="automatica" value="1" {{ 'checked' if s.busca_automatica }}> Todo dia, de madrugada, achar e cortar 1 vídeo novo</label>
-  <label for="bp">Palavras da busca automática</label><input type="text" id="bp" name="palavras" value="{{ s.busca_palavras }}">
-  <p class="mini">Para quando houver 12 cortes esperando, para não encher a VPS. Vídeos de até 1 hora.{% if s.aprovar_cortes %} Você continua aprovando cada corte.{% endif %}</p>
-  <button class="btn cinza" name="acao" value="automatica">Salvar</button></form>
-  <form method="post" action="/buscar" style="margin-top:22px"><button class="btn cinza" name="acao" value="desligar">Desligar o download do YouTube</button></form></div></div>
+<div class="card"><h3>Desligar</h3><p class="mini">O sistema para de baixar vídeos do YouTube. Você continua podendo enviar os seus.</p>
+  <form method="post" action="/buscar"><button class="btn cinza" name="acao" value="desligar">Desligar o download do YouTube</button></form></div></div>
 {% endif %}
 {% endblock %}

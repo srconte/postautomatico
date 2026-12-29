@@ -234,17 +234,28 @@ class YouTube:
                               "descricao": s.get("description", "")[:3000], "publicado": s["publishedAt"],
                               "capa": s.get("thumbnails", {}).get("medium", {}).get("url", ""),
                               "views": int(v.get("statistics", {}).get("viewCount", 0)),
+                              "likes": int(v.get("statistics", {}).get("likeCount", 0)),
+                              "comentarios": int(v.get("statistics", {}).get("commentCount", 0)),
+                              "idioma": s.get("defaultAudioLanguage", ""), "ao_vivo": s.get("liveBroadcastContent", "none") != "none",
                               "segundos": _segundos(v.get("contentDetails", {}).get("duration", "")),
                               "licenca": v.get("status", {}).get("license", "")})
         return itens
 
-    def gravacoes_livres(self, busca: str, desde: datetime) -> list[dict]:
-        """Vídeos médios e longos com licença Creative Commons (2 buscas)."""
+    def inscritos(self, canais: list[str]) -> dict[str, int]:
+        saida = {}
+        for i in range(0, len(canais), 50):
+            for c in self._ler("channels", part="statistics", id=",".join(canais[i:i + 50])).get("items", []):
+                saida[c["id"]] = int(c.get("statistics", {}).get("subscriberCount", 0))
+        return saida
+
+    def gravacoes(self, busca: str, desde: datetime, livres: bool = True) -> list[dict]:
+        """Vídeos médios e longos mais vistos (2 buscas). livres = só licença Creative Commons."""
         ids: list[str] = []
+        licenca = {"videoLicense": "creativeCommon"} if livres else {}
         for duracao in ("medium", "long"):
             ids += [x["id"]["videoId"] for x in self._ler(
-                "search", part="id", q=busca, type="video", videoLicense="creativeCommon", videoDuration=duracao, order="viewCount",
-                relevanceLanguage="pt", maxResults=50, publishedAfter=desde.strftime("%Y-%m-%dT%H:%M:%SZ")).get("items", [])
+                "search", part="id", q=busca, type="video", videoDuration=duracao, order="viewCount", relevanceLanguage="pt",
+                maxResults=50, **licenca, publishedAfter=desde.strftime("%Y-%m-%dT%H:%M:%SZ")).get("items", [])
                 if x.get("id", {}).get("videoId")]
         return self.detalhes(list(dict.fromkeys(ids)))
 

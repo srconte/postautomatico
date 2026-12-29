@@ -58,10 +58,11 @@ CAMPOS = {
     # busca de vídeos no YouTube
     "baixar_youtube": ("", False),                    # você liga no painel depois de ler os riscos
     "busca_automatica": ("", False),
-    "busca_palavras": ("", "roblox gameplay português"),
+    "busca_palavras": ("", ""),                       # vazio = os jogos que estão em alta
     "canais_autorizados": ("", ""),                   # "id|nome", um por linha
 }
 SEGREDOS = {"anthropic_api_key", "openai_api_key", "gemini_api_key", "youtube_client_secret", "youtube_refresh_token"}
+NOTA_MINIMA = 65   # abaixo disso o piloto automático não posta sozinho
 DIAS_LIMPEZA = 3   # prazo máximo na VPS depois de pronto/publicado (sai antes se o YouTube já confirmou)
 FOLGA_DISCO = 3 * 1024 ** 3   # sempre sobra isso livre na VPS (os outros projetos precisam)
 
@@ -98,6 +99,11 @@ class Settings:
     busca_automatica: bool
     busca_palavras: str
     canais_autorizados: str
+
+    @property
+    def piloto(self) -> bool:
+        """Faz tudo e posta sozinho."""
+        return self.baixar_youtube and self.busca_automatica and not self.aprovar_cortes
 
     @property
     def tem_ia(self) -> bool:

@@ -35,7 +35,22 @@ sistema antigo em vez de rodar ao lado dele. As portas 80 e 443 não são usadas
 Em **🔎 Buscar vídeos** o sistema acha gravações longas de Roblox, baixa e corta. Vem desligado; ao ligar, o painel explica os
 riscos. Só entram vídeos com licença **Creative Commons** ou de **canais que você cadastrou porque te autorizaram**. A licença é
 conferida de novo na hora de baixar, e o crédito vai sozinho na descrição. O link do jogo é tirado da descrição do vídeo original
-ou do nome no título. No modo automático, ele acha e corta 1 vídeo novo por dia, e para quando há 12 cortes esperando.
+ou do nome no título.
+
+A lista também mostra vídeos que estão estourando mas dependem de autorização, com uma mensagem pronta para mandar ao dono do canal.
+
+### 🤖 Piloto automático
+
+Ligado em *Faz tudo e posta sozinho*, ele trabalha de hora em hora:
+
+1. Se faltam Shorts para os próximos 2 dias, procura pelos jogos que estão em alta no Roblox (ou pelo assunto que você escolher).
+2. Dá uma força a cada vídeo: views por dia, quanto passou do tamanho do canal, reação do público e jogo do momento.
+3. A IA descarta compilação, repost e vídeo que não rende, e escolhe o melhor.
+4. Baixa, corta (até 6 por vídeo) e monta só os cortes com nota 65 ou mais.
+5. A IA olha cada Short pronto. Aprovado, entra na agenda. Reprovado, fica em *Cortes* esperando você.
+
+Limites: 3 vídeos por dia, até 45 minutos cada. Ele para sozinho se o YouTube bloquear o download ou travar os Shorts em privado.
+No modo *Acha e corta, eu aprovo*, nada sai antes de você assistir.
 
 - Baixar vídeos por programas sem autorização do YouTube vai contra as regras dele e pode atrapalhar a auditoria do app do Google.
 - O YouTube costuma bloquear downloads feitos de servidores. Nesse caso o painel avisa: baixe no computador e use *Enviar vídeo*.
@@ -71,7 +86,8 @@ De hora em hora, o sistema apaga da VPS:
 - o que passar de **3 dias** depois de publicado ou pronto, de qualquer jeito.
 
 Se o YouTube travar um Short em privado, o arquivo fica os 3 dias para você poder baixar e postar à mão. Histórico, capa, números e
-link continuam. O que ainda não foi aprovado nunca é apagado sozinho. O envio é recusado se for deixar menos de 3 GB livres.
+link continuam. Corte esperando a sua aprovação não é apagado sozinho, a não ser que tenha vindo do automático e
+passe de 7 dias. O envio é recusado se for deixar menos de 3 GB livres.
 
 ## Atenção: 26/02/2027
 
