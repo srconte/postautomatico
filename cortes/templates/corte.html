@@ -16,7 +16,7 @@
       <div><label for="jogo_link">Link do jogo</label><input type="text" id="jogo_link" name="jogo_link" value="{{ c.jogo_link }}"></div></div>
     <label for="hashtags">Hashtags</label><input type="text" id="hashtags" name="hashtags" value="{{ c.hashtags|join(' ') }}">
     <div class="duas" style="gap:14px"><div><label for="quando">Quando sai <small>(vazio = próxima vaga)</small></label><input type="datetime-local" id="quando" name="quando" value="{{ quando }}"></div>
-      <div><label for="credito">Quem gravou <small>(se não foi você)</small></label><input type="text" id="credito" name="credito" value="{{ c.credito }}"></div></div>
+      <div><label for="credito">Quem gravou <small>{{ '(vai na descrição, obrigatório)' if v and v.opcoes.yt else '(se não foi você)' }}</small></label><input type="text" id="credito" name="credito" value="{{ c.credito }}"></div></div>
     <h3 style="margin-top:26px">Vídeo <small class="mini">{{ 'mudar algo daqui monta o corte de novo' if tem_original else 'o original já saiu do servidor: esta parte não muda mais' }}</small></h3>
     <fieldset style="border:0;padding:0;margin:0" {{ 'disabled' if not tem_original }}>
     <label for="gancho">Frase na tela, no começo</label><input type="text" id="gancho" name="gancho" value="{{ c.gancho }}" maxlength="60">

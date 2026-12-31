@@ -177,3 +177,22 @@ def test_radar_mostra_so_shorts_e_nao_perde_a_lista_boa(google):
     assert [s["segundos"] for s in r["shorts"]] == [45] and r["avisos"]   # o de 3min40 não é Short
     config.apagar_ajustes("youtube_refresh_token")
     assert radar.atualizar(http=fora)["shorts"] == r["shorts"]
+
+
+def test_credito_do_dono_nunca_se_perde():
+    """Do vídeo baixado até o texto do YouTube e do TikTok, mesmo que você edite o corte ou apague o campo."""
+    from fastapi.testclient import TestClient
+    from cortes import tiktok
+    from cortes.web import app
+    credito = f"“{'t' * 80}”, de {'c' * 50}: https://youtu.be/livre000001 (licença Creative Commons CC BY, com cortes)"
+    v = db.salvar(db.Video(nome="v", duracao=60, credito=credito, opcoes={"yt": "livre000001"}))
+    c = corte(video_id=v.id, credito=credito)
+    base = {"titulo": "novo", "inicio": "0:00", "fim": "0:20", "layout": "cheio", "foco_x": "0.5", "jogo_nome": c.jogo_nome, "legendas": "1",
+            "pular_parado": "1", "acao": "salvar"}
+    with TestClient(app) as web:
+        web.auth = ("admin", "teste")
+        for escrito in (credito, "", "   "):
+            web.post(f"/corte/{c.id}", data={**base, "credito": escrito})
+            salvo = db.corte(c.id)
+            assert salvo.titulo == "novo" and salvo.credito == credito
+            assert credito in youtube.descricao_final(salvo) and credito in tiktok.legenda(salvo)

@@ -550,7 +550,9 @@ def _salvar_corte(cid: int, f: dict) -> RedirectResponse:
     if quando and quando <= db.agora():
         return voltar(aqui, "❌ Essa data já passou. Escolha um horário no futuro ou deixe em branco.")
     c.titulo = f.get("titulo", "").strip()[:100] or c.titulo
-    c.descricao, c.jogo_link, c.credito = f.get("descricao", "").strip()[:3000], link, f.get("credito", "").strip()[:200]
+    c.descricao, c.jogo_link = f.get("descricao", "").strip()[:3000], link
+    # vídeo baixado de outra pessoa nunca fica sem crédito: apagou o campo, volta o original
+    c.credito = f.get("credito", "").strip()[:400] or (v.credito if v and v.opcoes.get("yt") else "")
     c.hashtags = [h if h.startswith("#") else f"#{h}" for h in f.get("hashtags", "").split()][:15]
     if quando:
         c.agendado_para = quando.isoformat()
