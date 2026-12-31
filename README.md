@@ -51,7 +51,7 @@ Ligado em *Faz tudo e posta sozinho*, ele trabalha de hora em hora:
    seguinte, continua de onde parou.
 2. Dá uma força a cada vídeo: views por dia, quanto passou do tamanho do canal, reação do público e jogo do momento.
 3. A IA descarta compilação, repost e vídeo que não rende, e escolhe o melhor.
-4. Baixa, corta (até 6 por vídeo) e monta só os cortes com nota 65 ou mais.
+4. Baixa, corta (os 2 melhores momentos) e monta só os cortes com nota 65 ou mais.
 5. A IA olha cada Short pronto. Aprovado, entra na agenda. Reprovado, fica em *Cortes* esperando você.
 
 **Variedade:** no máximo 2 por dia da mesma pessoa, tanto nos vídeos baixados quanto nos Shorts agendados. Entre os bons, vai primeiro
@@ -92,11 +92,27 @@ aplicativo, você cola a legenda (o painel mostra pronta para copiar) e publica.
 2. **Fala**: a OpenAI transcreve com o tempo de cada palavra. Se ela falhar, o Gemini assume com legenda por frase.
 3. **Escolha**: o Claude (ou o Gemini) lê a fala, olha quadros dos momentos candidatos e dá uma nota para cada um, levando em
    conta o que está em alta e o que já deu certo no seu canal.
-4. **Montagem**: corte limpo em 1080x1920, sem as partes paradas, com legenda e frase de abertura. Se houver câmera do
-   jogador, ela vai em cima e o jogo embaixo.
+   Saem no máximo **2 cortes por vídeo**, os mais fortes de até 8 momentos comparados.
+4. **Montagem**: 1080x1920, sem as partes paradas, com legenda, frase de abertura e a edição escolhida (abaixo). Se houver câmera
+   do jogador, ela vai em cima e o jogo embaixo.
 
 Sem nenhuma chave de IA, ele ainda corta pelos picos de som, mas sem legenda e com textos simples.
-Zoom, efeitos sonoros e abertura com o melhor momento são opcionais, em Configurações → *Edição extra*.
+
+### 🎙️ Edição e narrador
+
+Em Configurações → *Edição dos cortes*:
+
+- **Narrador comentando** (padrão): uma voz do canal comenta a jogada em 2 ou 3 falas escritas para aquele trecho. O som do jogo
+  abaixa enquanto ela fala, a legenda muda de cor e, antes do ponto alto, a imagem pode congelar. Inclui tudo do item seguinte.
+- **Só zoom, efeitos sonoros e abertura com o melhor momento**.
+- **Corte limpo**.
+
+A voz é do Gemini (`gemini-3.8-flash-tts`, com o `lite` de reserva) e usa a mesma chave. O plano grátis tem limite por dia. Sem voz, os
+comentários saem escritos na tela, e *Montar de novo* tenta gravar outra vez. Na página de cada corte dá para mudar as falas, pedir
+outra narração ou colocar narrador em um corte antigo.
+
+O YouTube não monetiza vídeo de outra pessoa sem comentário ou mudança de verdade. O narrador ajuda nisso, mas não garante: narração
+com cara de fórmula também é recusada. Por isso a IA recebe as últimas aberturas do canal e precisa começar diferente.
 
 ## O que o YouTube não deixa
 
@@ -137,7 +153,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/p
 | `cortes/web.py` | painel |
 | `cortes/oficina.py` | fila de trabalho (uma tarefa por vez) e limpeza |
 | `cortes/sinais.py`, `transcricao.py`, `seletor.py` | som, fala e escolha dos cortes |
-| `cortes/editor.py`, `legendas.py` | montagem do Short |
+| `cortes/editor.py`, `legendas.py`, `narrador.py` | montagem do Short, legenda e voz |
 | `cortes/publicador.py`, `youtube.py`, `tiktok.py` | agenda e envio |
 | `cortes/busca.py` | busca e download de vídeos liberados |
 | `ajudante/`, `cortes/ajudante.py` | programa do computador de casa e a conversa dele com o painel |

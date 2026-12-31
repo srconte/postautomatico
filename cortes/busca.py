@@ -36,7 +36,6 @@ MAX_POR_DIA = 3      # vídeos baixados por dia no automático (segura o gasto c
 BUSCAS_POR_DIA = 60  # o YouTube dá umas 100 por dia: o resto fica para você e para a página Em alta
 TENTATIVAS_POR_HORA = 5
 ASSUNTOS = ("jogando", "desafio", "com inscritos", "tentei zerar", "terror", "história", "do zero", "brasil")   # palavras que puxam vídeo daqui
-CORTES_POR_VIDEO = 6 # no automático: variedade no canal, em vez de 15 cortes do mesmo vídeo
 BLOQUEIO = "O YouTube bloqueou o download"
 OPCOES = {"quantidade": 0, "tamanho": "medio", "layout": "auto", "legendas": True, "pular_parado": True}
 
@@ -226,11 +225,10 @@ def pedir(endereco: str, auto: bool = False) -> db.Video:
     nome, link = _jogo(x)
     credito = f"“{x['titulo'][:80]}”, de {x['canal'][:50]}: https://youtu.be/{vid}"
     if motivo == "Creative Commons":
-        credito += " (licença Creative Commons CC BY, com cortes)"
+        credito += " (licença Creative Commons CC BY, com cortes e edição)"
     db.marcar_fonte(vid)
     return db.salvar(db.Video(nome=x["titulo"], duracao=x["segundos"], jogo_link=link, jogo_nome=roblox.nome_do_jogo(link) or nome,
-                              credito=credito, opcoes={**OPCOES, "yt": vid, "canal": x["canal_id"], "origem": x["descricao"][:500], "auto": auto,
-                                                       "quantidade": CORTES_POR_VIDEO if auto else 0}))
+                              credito=credito, opcoes={**OPCOES, "yt": vid, "canal": x["canal_id"], "origem": x["descricao"][:500], "auto": auto}))
 
 
 # ---------- piloto automático ----------

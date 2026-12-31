@@ -17,12 +17,13 @@
   <textarea id="obs" name="obs" maxlength="2000" placeholder="Ex.: aos 12 min quase perco tudo; no final acho a fruta rara; meu amigo se chama Leo no vídeo"></textarea>
   <details style="margin-top:14px"><summary><b>Mais opções</b> <span class="mini">(quantidade, tamanho, formato, legenda)</span></summary>
   <div class="duas" style="gap:14px">
-    <div><label for="quantidade">Quantos cortes</label><select id="quantidade" name="quantidade"><option value="0">A IA decide</option>{% for n in (3, 5, 8, 10, 15, 20) %}<option>{{ n }}</option>{% endfor %}</select></div>
+    <div><label for="quantidade">Quantos cortes</label><select id="quantidade" name="quantidade"><option value="0">Os 2 melhores</option><option value="1">Só o melhor</option></select></div>
     <div><label for="tamanho_corte">Tamanho de cada um</label><select id="tamanho_corte" name="tamanho_corte"><option value="curto">Curto (12 a 28 s)</option><option value="medio" selected>Médio (18 a 45 s)</option><option value="longo">Longo (30 a 75 s)</option></select></div>
     <div><label for="layout">Formato</label><select id="layout" name="layout"><option value="auto">Automático</option>{% for k, n in LAYOUTS.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></div>
     <div><label for="credito">Quem gravou <small>(só se não foi você)</small></label><input type="text" id="credito" name="credito" maxlength="200" placeholder="@canal que autorizou"></div>
   </div>
   <label class="switch"><input type="checkbox" name="legendas" value="1" {{ 'checked' if s.legendas }}> Legenda animada</label>
+  {% if s.edicao == 'narrador' %}<label class="switch"><input type="checkbox" name="narrar" value="1" checked> Narrador comentando <span class="mini">(desmarque se você já narra o vídeo inteiro)</span></label>{% endif %}
   <label class="switch"><input type="checkbox" name="pular_parado" value="1" checked> Pular as partes paradas dentro do corte</label>
   </details>
   <p class="mini">Use gravação sua. Corte de vídeo de outro canal pode gerar strike por direitos autorais, e o YouTube não monetiza conteúdo reaproveitado nem com autorização.</p>

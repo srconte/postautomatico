@@ -9,18 +9,21 @@
   {{ marcar('modo_teste', '🧪 Modo teste (nada sai no YouTube)', s.modo_teste) }}
   {{ marcar('aprovar_cortes', 'Eu aprovo cada corte antes de publicar', s.aprovar_cortes) }}
   <h3 style="margin-top:22px">Visual dos cortes</h3>
-  {{ marcar('legendas', 'Legenda animada', s.legendas) }}{{ marcar('efeitos', 'Edição extra: zoom, efeitos sonoros e abertura com o melhor momento', s.efeitos) }}{{ marcar('mostrar_jogo', 'Mostrar o nome do jogo na tela', s.mostrar_jogo) }}
+  <label for="edicao">Edição dos cortes</label><select id="edicao" name="edicao">{% for k, n in [('narrador', 'Narrador comentando, com zoom e efeitos (recomendado)'), ('efeitos', 'Só zoom, efeitos sonoros e abertura com o melhor momento'), ('limpo', 'Corte limpo, sem edição')] %}<option value="{{ k }}" {{ 'selected' if s.edicao == k }}>{{ n }}</option>{% endfor %}</select>
+  <label for="voz">Voz do narrador <small>(usa a chave do Gemini)</small></label><select id="voz" name="voz">{% for k, n in vozes.items() %}<option value="{{ k }}" {{ 'selected' if s.voz == k }}>{{ n }} ({{ k }})</option>{% endfor %}</select>
+  {{ marcar('legendas', 'Legenda animada', s.legendas) }}{{ marcar('mostrar_jogo', 'Mostrar o nome do jogo na tela', s.mostrar_jogo) }}
   <label for="cor">Cor da palavra em destaque</label><input type="color" id="cor" name="cor_destaque" value="{{ s.cor_destaque }}">
   <h3 style="margin-top:22px">Inteligência artificial</h3>
   {{ chave('anthropic_api_key', 'Claude: escolhe os cortes e escreve', s.anthropic_api_key, 'sk-ant-…') }}
   {{ chave('openai_api_key', 'OpenAI: transcreve a fala com o tempo de cada palavra', s.openai_api_key, 'sk-…') }}
-  {{ chave('gemini_api_key', 'Gemini: reserva grátis dos dois e tendências', s.gemini_api_key, 'AIza…') }}
+  {{ chave('gemini_api_key', 'Gemini: voz do narrador, tendências e reserva grátis dos dois', s.gemini_api_key, 'AIza…') }}
   <label for="modo_ia">Capricho do Claude</label><select id="modo_ia" name="modo_ia">{% for k, n in [('economico', 'Econômico'), ('equilibrado', 'Equilibrado'), ('maximo', 'Máximo (mais caro)')] %}<option value="{{ k }}" {{ 'selected' if s.modo_ia == k }}>{{ n }}</option>{% endfor %}</select>
   <label for="transcricao">Quem transcreve</label><select id="transcricao" name="transcricao">{% for k, n in [('auto', 'OpenAI, e Gemini se ela falhar'), ('openai', 'Só OpenAI (cerca de US$ 0,36 por hora de vídeo)'), ('gemini', 'Só Gemini (grátis, legenda por frase)'), ('nao', 'Ninguém (sem legenda)')] %}<option value="{{ k }}" {{ 'selected' if s.transcricao == k }}>{{ n }}</option>{% endfor %}</select>
   <button class="btn principal" style="margin-top:18px">Salvar</button></form>
 <div>
   <div class="card"><h3>As IAs estão funcionando?</h3>
-    <form method="post" action="/ajustes/testar">{% for k, n in [('claude', 'Claude'), ('openai', 'Transcrição'), ('gemini', 'Gemini')] %}<button class="btn cinza" name="qual" value="{{ k }}">Testar {{ n }}</button>{% endfor %}</form>
+    <form method="post" action="/ajustes/testar">{% for k, n in [('claude', 'Claude'), ('openai', 'Transcrição'), ('gemini', 'Gemini'), ('narrador', 'voz do narrador')] %}<button class="btn cinza" name="qual" value="{{ k }}">Testar {{ n }}</button>{% endfor %}</form>
+    {% if ouvir %}<p class="mini" style="margin-bottom:4px">Voz do narrador ({{ s.voz }}):</p><audio controls preload="none" src="/ajustes/voz.wav?v={{ ouvir }}" style="width:100%"></audio>{% endif %}
     {% for i in uso.ias %}<p class="mini" style="font-size:14px">{{ '✅' if i.ok else '❌' }} <b>{{ i.nome }}</b>: {{ i.chamadas }} usos, US$ {{ '%.2f'|format(i.custo) }}{% if not i.ok %}<br><span class="erro">{{ i.erro[:240] }}</span>{% endif %}</p>{% endfor %}
     <p>Gasto nos últimos 30 dias: <b>US$ {{ '%.2f'|format(uso.total) }}</b> <span class="mini">(estimativa; a fatura vale mais)</span></p></div>
   <div class="card" style="margin-top:16px"><h3>Espaço na VPS</h3><p>Livre: <b>{{ livre|gb }}</b> de {{ total|gb }}. Vídeos e cortes ocupam {{ usado|gb }}.</p>

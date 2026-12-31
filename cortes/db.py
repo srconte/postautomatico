@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Iterator
@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS cortes (
     titulo TEXT DEFAULT '', descricao TEXT DEFAULT '', hashtags TEXT DEFAULT '[]',
     jogo_nome TEXT DEFAULT '', jogo_link TEXT DEFAULT '', credito TEXT DEFAULT '',
     nota INTEGER DEFAULT 0, motivo TEXT DEFAULT '', duracao REAL DEFAULT 0, arquivo TEXT DEFAULT '', capa TEXT DEFAULT '',
+    narracao TEXT DEFAULT '[]',
     status TEXT NOT NULL, status_depois TEXT DEFAULT '', agendado_para TEXT DEFAULT '', erro TEXT DEFAULT '',
     tentativas INTEGER DEFAULT 0, id_externo TEXT DEFAULT '', link TEXT DEFAULT '', privacidade TEXT DEFAULT '',
     views INTEGER DEFAULT 0, likes INTEGER DEFAULT 0, comentarios INTEGER DEFAULT 0,
@@ -91,6 +92,7 @@ class Corte:
     foco_x: float = 0.5
     gancho: str = ""
     textos: list = field(default_factory=list)    # textos extras na tela: [{segundo, texto}] (segundo do vídeo grande)
+    narracao: list = field(default_factory=list)  # falas do narrador: [{segundo, texto, pausa}] (segundo do vídeo grande)
     titulo: str = ""
     descricao: str = ""
     hashtags: list = field(default_factory=list)
@@ -123,7 +125,7 @@ class Corte:
 
 
 _TABELA = {Video: "videos", Corte: "cortes"}
-_JSON = {"opcoes", "facecam", "textos", "hashtags"}
+_JSON = {"opcoes", "facecam", "textos", "hashtags", "narracao"}
 
 
 def agora() -> datetime:
@@ -136,6 +138,9 @@ def conexao() -> Iterator[sqlite3.Connection]:
     con.row_factory = sqlite3.Row
     try:
         con.executescript(SCHEMA)
+        if "narracao" not in {r["name"] for r in con.execute("PRAGMA table_info(cortes)")}:   # banco de antes do narrador
+            with suppress(sqlite3.OperationalError):   # outra tarefa pode ter criado a coluna neste instante
+                con.execute("ALTER TABLE cortes ADD COLUMN narracao TEXT DEFAULT '[]'")
         yield con
         con.commit()
     finally:

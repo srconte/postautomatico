@@ -12,7 +12,7 @@ log = logging.getLogger(__name__)
 PRECOS_CLAUDE = {"haiku": (0.10, 0.50), "sonnet": (2.0, 10.0), "opus": (4.0, 20.0), "fable": (8.0, 40.0)}
 PRECO_TRANSCRICAO_MINUTO = 0.006  # OpenAI whisper-1
 NOMES = {"claude": "Claude (escolhe os cortes e escreve)", "gemini": "Gemini (reserva e tendências)",
-         "openai": "OpenAI (transcrição da fala)"}
+         "openai": "OpenAI (transcrição da fala)", "narrador": "Narrador (voz do Gemini)"}
 
 
 def custo_claude(modelo: str, entrada: int, saida: int, cache_leitura: int = 0, cache_escrita: int = 0) -> float:

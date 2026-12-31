@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import busca, db, editor, midia, progresso, publicador, seletor, sinais, transcricao
+from . import busca, db, editor, midia, narrador, progresso, publicador, seletor, sinais, transcricao
 from .config import DIAS_LIMPEZA, NOTA_MINIMA, settings
 
 log = logging.getLogger(__name__)
@@ -34,7 +34,7 @@ def fonte(v: db.Video) -> Path | None:
     return p if v.arquivo and p.exists() else None
 
 
-def _ler_fala(v: db.Video) -> dict:
+def ler_fala(v: db.Video) -> dict:
     p = pasta(v.id) / "transcricao.json"
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"palavras": [], "exato": False, "aviso": ""}
 
@@ -114,11 +114,14 @@ def criar(c: db.Corte) -> None:
     falta = len(db.cortes(db.NA_FILA, video_id=v.id))
     progresso.iniciar(f"Montando: {c.titulo or c.gancho}", 1)
     progresso.etapa("🎬 Montando o Short" + (f" (depois deste, mais {falta} deste vídeo)" if falta else ""), 0)
-    fala = _ler_fala(v)
+    fala = ler_fala(v)
     vivos = sinais.pedacos_vivos(fala["palavras"], _ler_som(v), c.inicio, c.fim) if c.pular_parado else [(c.inicio, c.fim)]
-    destino = pasta(v.id) / f"corte_{c.id}.mp4"
+    destino, falas = pasta(v.id) / f"corte_{c.id}.mp4", []
+    if s.edicao == "narrador" and c.narracao:
+        progresso.detalhe("gravando a voz do narrador", 0)
+        falas = narrador.do_corte(c, pasta(v.id))
     duracao = editor.renderizar(v, c, arq, editor.pedacos(c, vivos), fala["palavras"], fala["exato"], destino,
-                                  s.cor_destaque, s.efeitos, s.mostrar_jogo, lambda f: progresso.detalhe("", f))
+                                  s.cor_destaque, s.efeitos, s.mostrar_jogo, lambda f: progresso.detalhe("", f), falas)
     atual = db.corte(c.id)
     if not atual:  # rejeitado enquanto era montado
         destino.unlink(missing_ok=True)
@@ -239,6 +242,8 @@ def limpar(dias: int = DIAS_LIMPEZA) -> int:
         if resolvido or v.pronto_em < limite:
             if arq := fonte(v):
                 arq.unlink(missing_ok=True)
+            for voz in pasta(v.id).glob("voz_*"):
+                voz.unlink(missing_ok=True)
             v.arquivo = ""
             db.salvar(v)
             n += 1

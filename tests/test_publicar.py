@@ -184,7 +184,7 @@ def test_credito_do_dono_nunca_se_perde():
     from fastapi.testclient import TestClient
     from cortes import tiktok
     from cortes.web import app
-    credito = f"“{'t' * 80}”, de {'c' * 50}: https://youtu.be/livre000001 (licença Creative Commons CC BY, com cortes)"
+    credito = f"“{'t' * 80}”, de {'c' * 50}: https://youtu.be/livre000001 (licença Creative Commons CC BY, com cortes e edição)"
     v = db.salvar(db.Video(nome="v", duracao=60, credito=credito, opcoes={"yt": "livre000001"}))
     c = corte(video_id=v.id, credito=credito)
     base = {"titulo": "novo", "inicio": "0:00", "fim": "0:20", "layout": "cheio", "foco_x": "0.5", "jogo_nome": c.jogo_nome, "legendas": "1",

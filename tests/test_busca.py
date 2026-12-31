@@ -128,7 +128,7 @@ def ia(monkeypatch):
         if formato is seletor.Escolha:
             return formato(cortes=[seletor.Escolhido(
                 candidato=0, inicio=a, fim=a + 14, climax=a + 12, abrir_pelo_climax=False, layout="cheio", foco_x=0.5, gancho="Olha isso",
-                titulo=f"Corte {a}", descricao="Quase.", hashtags=[], textos_na_tela=[], nota=n)
+                titulo=f"Corte {a}", descricao="Quase.", hashtags=[], textos_na_tela=[], narracao=[], nota=n)
                 for a, n in ((8, resposta["nota"]), (33, 40))])
         return seletor.Camera(tem_camera=False, x=0, y=0, w=0, h=0)
     for m in (busca, seletor):

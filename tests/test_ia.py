@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from cortes import config, db, llm, oficina, seletor, transcricao
+from cortes import config, db, llm, narrador, oficina, seletor, transcricao
 from cortes.seletor import Camera, Candidato, Candidatos, Escolha, Escolhido
 
 
@@ -17,7 +17,9 @@ def ia(monkeypatch):
     def corte(i, ini, fim, climax, nota):
         return Escolhido(candidato=i, inicio=ini, fim=fim, climax=climax, abrir_pelo_climax=True, layout="cheio", foco_x=0.5,
                          gancho="Ele não me viu", titulo=f"Quase perdi tudo {i}", descricao="Foi por pouco.",
-                         hashtags=["#BloxFruits", "roblox brasil"], textos_na_tela=[], nota=nota)
+                         hashtags=["#BloxFruits", "roblox brasil"], textos_na_tela=[], nota=nota, narracao=[
+                             seletor.FalaNarrador(segundo=ini, texto="Ele nem imagina o que vem aí.", pausa=True),
+                             seletor.FalaNarrador(segundo=climax - 2, texto="Aqui eu já tinha <corrido>!", pausa=True)])
 
     def falso(sistema, pedido, formato, tarefa="leve"):
         pedidos.append((formato, pedido))
@@ -43,7 +45,11 @@ def test_do_video_grande_aos_shorts_prontos(video, ia):
     for c in lista:
         assert c.status == db.AGUARDANDO and (config.settings().dir_cortes / c.arquivo).exists()
         assert c.jogo_link.endswith("2753915549") and c.hashtags[0] == "#bloxfruits" and "#shorts" in c.hashtags
-        assert len(c.hashtags) == len(set(c.hashtags)) and not c.abrir_pelo_climax   # sem edição extra
+        assert len(c.hashtags) == len(set(c.hashtags)) and c.abrir_pelo_climax
+        # a 1ª fala nunca congela a imagem, e o texto não leva sinal que a voz leria como comando
+        assert [(f["texto"], f["pausa"]) for f in c.narracao] == [("Ele nem imagina o que vem aí.", False), ("Aqui eu já tinha corrido !", True)]
+        # abertura (1,6 s) + corte (até 15 s, menos o que estava parado) + a imagem congelada enquanto o narrador comenta
+        assert narrador.sem_voz(c, oficina.pasta(v.id)) and c.duracao > 5   # sem chave do Gemini: comentário escrito
     imagens = [b for f, p in ia if f is Escolha for b in p if b["type"] == "image"]
     assert len(imagens) >= 2                             # a IA viu os momentos, não só leu
 
@@ -108,4 +114,4 @@ def test_uma_ia_cobre_a_outra(monkeypatch):
 def test_quantos_cortes_pelo_tamanho_do_video():
     def n(segundos, pedido=0):
         return seletor.quantidade(db.Video(nome="x", duracao=segundos, opcoes={"quantidade": pedido}))
-    assert (n(40), n(200), n(600), n(7200)) == (1, 2, 7, 15) and n(200, 5) == 5 and n(200, 99) == seletor.MAX_CORTES
+    assert (n(40), n(200), n(600), n(7200)) == (1, 2, 2, 2) and n(7200, 1) == 1 and n(200, 99) == 2

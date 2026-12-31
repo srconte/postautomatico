@@ -25,7 +25,8 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import agendador, ajudante, busca, config, db, desempenho, editor, midia, oficina, progresso, publicador, radar, roblox, seletor, tiktok, uso, youtube
+from . import agendador, ajudante, busca, config, db, desempenho, editor, midia, narrador, oficina, progresso, publicador, radar, roblox, seletor, tiktok, uso, \
+    youtube
 from .config import DIR_DADOS, FOLGA_DISCO, settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -216,7 +217,8 @@ async def _anexar(arq: Path, pos: int, request: Request) -> JSONResponse:
 @app.post("/envio/{chave}/fim")
 def envio_fim(chave: str, nome: str = Form(...), tamanho: int = Form(...), jogo_link: str = Form(""), jogo_nome: str = Form(""),
               obs: str = Form(""), credito: str = Form(""), quantidade: str = Form("0"), tamanho_corte: str = Form("medio"),
-              layout: str = Form("auto"), legendas: str = Form(""), pular_parado: str = Form(""), _=Depends(autenticar)):
+              layout: str = Form("auto"), legendas: str = Form(""), pular_parado: str = Form(""), narrar: str = Form(""),
+              _=Depends(autenticar)):
     arq = _parcial(chave)
     if not arq.exists() or arq.stat().st_size != tamanho:
         return JSONResponse({"erro": "O envio não terminou. Clique em Enviar de novo: ele continua de onde parou."})
@@ -233,7 +235,8 @@ def envio_fim(chave: str, nome: str = Form(...), tamanho: int = Form(...), jogo_
         nome=Path(nome).name[:120], tamanho=tamanho, jogo_link=link, jogo_nome=jogo_nome.strip()[:60] or roblox.nome_do_jogo(link),
         obs=obs.strip()[:2000], credito=credito.strip()[:200], status=db.ANALISANDO,
         opcoes={"quantidade": int(quantidade) if quantidade.isdigit() else 0, "layout": layout, "legendas": legendas == "1",
-                "tamanho": tamanho_corte if tamanho_corte in seletor.DURACOES else "medio", "pular_parado": pular_parado == "1"},
+                "tamanho": tamanho_corte if tamanho_corte in seletor.DURACOES else "medio", "pular_parado": pular_parado == "1",
+                "narrador": narrar == "1"},
         **dados))
     destino = oficina.pasta(v.id) / f"original{Path(nome).suffix.lower()}"
     arq.replace(destino)
@@ -492,6 +495,8 @@ def acao_corte(request: Request, cid: int, acao: str = Form(...), volta: str = F
     if acao == "refazer" and c.status != db.PUBLICADO:
         _refazer(c)
         return voltar(volta, "⏳ Entrou na fila para montar de novo.")
+    if acao == "narrar" and c.status in (db.AGUARDANDO, db.APROVADO, db.ERRO):
+        return _narrar(c, volta)
     pode = c.status in (db.AGUARDANDO, db.APROVADO, db.ERRO) or (c.status == db.PUBLICADO and c.simulado)
     if not pode or not c.arquivo:
         return voltar(volta, "❌ Este corte ainda não pode ser publicado.")
@@ -509,11 +514,31 @@ def acao_corte(request: Request, cid: int, acao: str = Form(...), volta: str = F
     raise HTTPException(400, "Ação desconhecida")
 
 
+def _narrar(c: db.Corte, volta: str) -> RedirectResponse:
+    """A IA escreve (ou reescreve) a narração deste corte e ele é montado de novo."""
+    v = db.video(c.video_id)
+    if not (v and (arq := oficina.fonte(v))):
+        return voltar(volta, "❌ O vídeo original já saiu do servidor: não dá mais para montar de novo.")
+    if settings().edicao != "narrador":
+        return voltar(volta, "❌ Ligue o narrador em ⚙️ Configurações, em Edição dos cortes.")
+    try:
+        falas = seletor.narrar(v, c, arq, oficina.ler_fala(v)["palavras"])
+    except Exception as e:  # noqa: BLE001
+        return voltar(volta, f"❌ Não consegui escrever a narração: {str(e)[:250]}")
+    if not falas:
+        return voltar(volta, "⚠️ A IA achou que este corte não precisa de narrador. Você pode escrever as falas aqui embaixo.")
+    c.narracao, c.textos = falas, []
+    _refazer(c)
+    return voltar(volta, "🎙️ Narração escrita! O corte está sendo montado de novo.")
+
+
 @app.get("/corte/{cid}", response_class=HTMLResponse)
 def pagina_corte(request: Request, cid: int, _=Depends(autenticar)):
     c = _achar(db.corte(cid))
     v = db.video(c.video_id)
-    return render(request, "corte.html", "cortes", c.titulo or "Corte", c=c, v=v, tem_original=bool(v and oficina.fonte(v)),
+    falas = [*c.narracao, *[None] * narrador.MAX_FALAS][:narrador.MAX_FALAS]
+    return render(request, "corte.html", "cortes", c.titulo or "Corte", c=c, v=v, falas=falas,
+                  sem_voz=bool(c.arquivo and v and oficina.fonte(v)) and narrador.sem_voz(c, oficina.pasta(c.video_id)), tem_original=bool(v and oficina.fonte(v)),
                   descricao_final=youtube.descricao_final(c), quando=c.agendado_para[:16])
 
 
@@ -561,6 +586,13 @@ def _salvar_corte(cid: int, f: dict) -> RedirectResponse:
     novo = {"gancho": f.get("gancho", "").strip()[:60], "layout": layout, "jogo_nome": f.get("jogo_nome", "").strip()[:60],
             "foco_x": min(1.0, max(0.0, float(f.get("foco_x") or 0.5))), "legendas": int(f.get("legendas") == "1"),
             "abrir_pelo_climax": int(f.get("abrir_pelo_climax") == "1"), "pular_parado": int(f.get("pular_parado") == "1")}
+    if "fala_0" in f:   # quem escreve numa linha vazia fala no começo, antes do ponto alto ou no fim
+        vagas, falas = (inicio, (inicio + max(c.climax, inicio)) / 2, fim), []
+        for i, vaga in enumerate(vagas):
+            antes = c.narracao[i] if i < len(c.narracao) else {"segundo": round(vaga, 2), "pausa": False}
+            if txt := narrador.limpa(f.get(f"fala_{i}", "")):
+                falas.append({"segundo": antes["segundo"], "texto": txt, "pausa": i > 0 and f.get("pausa") == str(i)})
+        novo["narracao"] = falas
     # o formulário mostra o tempo com 1 casa: só conta como mudança se você mexeu mesmo
     if abs(inicio - c.inicio) > 0.06 or abs(fim - c.fim) > 0.06:
         novo.update(inicio=round(inicio, 2), fim=round(fim, 2), climax=min(max(c.climax, inicio), fim))
@@ -788,7 +820,8 @@ def _tamanho(p: Path) -> int:
 @app.get("/ajustes", response_class=HTMLResponse)
 def pagina_ajustes(request: Request, _=Depends(autenticar)):
     disco = shutil.disk_usage(DIR_DADOS)
-    return render(request, "ajustes.html", "ajustes", "Configurações", uso=uso.resumo(), livre=disco.free, total=disco.total,
+    return render(request, "ajustes.html", "ajustes", "Configurações", vozes=narrador.VOZES,
+                  ouvir=int(_amostra().stat().st_mtime) if _amostra().exists() else 0, uso=uso.resumo(), livre=disco.free, total=disco.total,
                   usado=_tamanho(settings().dir_cortes) + _tamanho(settings().dir_envios),
                   antigos=sum(_tamanho(DIR_DADOS / n) for n in PASTAS_ANTIGAS))
 
@@ -796,12 +829,13 @@ def pagina_ajustes(request: Request, _=Depends(autenticar)):
 @app.post("/ajustes")
 async def salvar_ajustes(request: Request, _=Depends(autenticar)):
     f = {k: str(v).strip() for k, v in (await request.form()).items()}
-    opcoes = {"modo_ia": ("economico", "equilibrado", "maximo"), "transcricao": ("auto", "openai", "gemini", "nao")}
+    opcoes = {"edicao": ("narrador", "efeitos", "limpo"), "voz": tuple(narrador.VOZES),
+              "modo_ia": ("economico", "equilibrado", "maximo"), "transcricao": ("auto", "openai", "gemini", "nao")}
     novos: dict = {k: f[k] for k in ("anthropic_api_key", "openai_api_key", "gemini_api_key") if f.get(k)}
     novos.update({k: f[k] for k, validos in opcoes.items() if f.get(k) in validos})
     if re.fullmatch(r"#[0-9a-fA-F]{6}", f.get("cor_destaque", "")):
         novos["cor_destaque"] = f["cor_destaque"]
-    novos.update({k: f.get(k) == "1" for k in ("modo_teste", "aprovar_cortes", "legendas", "efeitos", "mostrar_jogo")})
+    novos.update({k: f.get(k) == "1" for k in ("modo_teste", "aprovar_cortes", "legendas", "mostrar_jogo")})
     config.salvar_ajustes(novos)
     return voltar("/ajustes", "✅ Configurações salvas.")
 
@@ -829,6 +863,8 @@ def testar(qual: str = Form(...), _=Depends(autenticar)):
         elif qual == "gemini":
             llm.gemini("Responda em uma palavra.", "Diga: conectado", tarefa="teste")
             msg = "✅ Gemini funcionando."
+        elif qual == "narrador":
+            msg = _testar_voz(s)
         elif qual == "openai":
             msg = _testar_transcricao(s)
         else:
@@ -839,6 +875,30 @@ def testar(qual: str = Form(...), _=Depends(autenticar)):
         uso.registrar(qual, "", "teste", ok=False, erro=str(e))
         msg = f"❌ {qual.capitalize()} falhou: {str(e)[:300]}"
     return voltar("/ajustes", msg)
+
+
+AMOSTRA = "Ele achou que tava seguro. Spoiler: não tava!"
+
+
+def _amostra() -> Path:
+    return narrador._nomes([AMOSTRA], settings().dir_envios)[0]
+
+
+def _testar_voz(s) -> str:
+    """Grava uma frase com a voz escolhida (uma vez só por voz) para você ouvir na página."""
+    if not s.gemini_api_key:
+        return "❌ O narrador usa a voz do Gemini: falta a chave dele. Enquanto isso, os comentários saem escritos na tela."
+    if narrador.gravar([AMOSTRA], s.dir_envios):
+        return "✅ Narrador funcionando. Aperte o play para ouvir."
+    motivo = next((i["erro"] for i in uso.resumo()["ias"] if i["nome"] == uso.NOMES["narrador"]), "")
+    return f"❌ A voz falhou: {motivo[:300]}"
+
+
+@app.get("/ajustes/voz.wav")
+def ouvir_voz(_=Depends(autenticar)):
+    if not _amostra().exists():
+        raise HTTPException(404, "Teste a voz primeiro")
+    return FileResponse(_amostra(), media_type="audio/wav")
 
 
 def _testar_transcricao(s) -> str:

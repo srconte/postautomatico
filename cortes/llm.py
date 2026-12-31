@@ -111,7 +111,7 @@ def _postar_gemini(http: httpx.Client, modelo: str, corpo: dict) -> httpx.Respon
                       headers={"x-goog-api-key": settings().gemini_api_key})
         if r.status_code not in (429, 500, 502, 503, 504):
             return r
-        if r.status_code == 429 and "per day" in _msg_gemini(r).lower():
+        if r.status_code == 429 and re.search(r"per ?day", r.text, re.I):
             return r  # cota do dia acabou: não adianta esperar
     return r
 

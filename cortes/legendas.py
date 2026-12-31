@@ -63,9 +63,24 @@ def agrupar(palavras: list[dict]) -> list[list[dict]]:
     return grupos + ([atual] if atual else [])
 
 
+def _narradas(falas: list[dict]) -> list[dict]:
+    """Reparte o tempo de cada fala do narrador entre as palavras: maior ou com pontuação demora mais."""
+    saida = []
+    for f in falas:
+        ps = f["texto"].split()
+        pesos = [len(p) + 1 + (4 if p[-1] in ".!?…" else 2 if p[-1] in ",;:" else 0) for p in ps]
+        t, passo = f["inicio"], (f["fim"] - f["inicio"]) / (sum(pesos) or 1)
+        for p, peso in zip(ps, pesos):
+            saida.append({"inicio": t, "fim": t + peso * passo, "texto": p})
+            t += peso * passo
+    return saida
+
+
 def eventos(palavras: list[dict], exato: bool, gancho: str, textos: list[dict], jogo: str, layout: str, cor: str,
-            duracao: float) -> list[tuple[float, float, str, str, str]]:
-    """(início, fim, estilo, comandos de entrada, texto), já no tempo do Short pronto."""
+            duracao: float, narrador: list[dict] | None = None) -> list[tuple[float, float, str, str, str]]:
+    """(início, fim, estilo, comandos de entrada, texto), já no tempo do Short pronto.
+
+    Enquanto o narrador fala, a legenda é a dele: na cor de destaque, com a palavra falada em branco."""
     ev: list[tuple[float, float, str, str, str]] = []
     cor = _cor(cor)
     if jogo := _limpo(jogo).upper():
@@ -83,9 +98,29 @@ def eventos(palavras: list[dict], exato: bool, gancho: str, textos: list[dict], 
             ev.append((x["segundo"], min(duracao, x["segundo"] + 2.4), "Legenda",
                        f"\\an5\\pos(540,{Y_LEGENDA[layout]})\\fs{tam}\\fscx70\\fscy70\\t(0,100,\\fscx100\\fscy100)",
                        "\\N".join(linhas)))
+    narrador = narrador or []
+    livres = [p for p in palavras if not any(f["inicio"] - 0.1 < p["fim"] and p["inicio"] < f["fim"] + 0.1 for f in narrador)]
+    ev += _por_palavra(livres, exato, "&HFFFFFF&", cor, layout, duracao, [f["inicio"] for f in narrador])
+    for f in narrador:
+        if f.get("arquivo"):
+            ev += _por_palavra(_narradas([f]), True, cor, "&HFFFFFF&", layout, f["fim"] + 0.1)
+        elif txt := _limpo(f["texto"]).upper():   # sem voz: o comentário inteiro, numa caixa
+            linhas, tam = quebrar(txt, 76, 900, 4)
+            for i, linha in enumerate(linhas):
+                ev.append((f["inicio"], min(duracao, f["fim"]), "Gancho",
+                           f"\\an5\\pos(540,{Y_LEGENDA[layout] + round((i - (len(linhas) - 1) / 2) * tam * 1.16)})\\fs{tam}\\fscx70\\fscy70"
+                           "\\t(0,100,\\fscx100\\fscy100)", linha))
+    return ev
+
+
+def _por_palavra(palavras: list[dict], exato: bool, base: str, acesa: str, layout: str, duracao: float,
+                 cede: list[float] | None = None) -> list[tuple]:
+    """Legenda palavra por palavra. 'cede' = momentos em que outra legenda entra e esta precisa já ter saído."""
+    ev = []
     grupos = agrupar([p for p in ({**p, "texto": _limpo(p["texto"]).upper()} for p in palavras) if p["texto"]])
     for i, g in enumerate(grupos):
-        fim = min(g[-1]["fim"] + 0.35, grupos[i + 1][0]["inicio"] if i + 1 < len(grupos) else duracao, duracao)
+        fim = min(g[-1]["fim"] + 0.35, grupos[i + 1][0]["inicio"] if i + 1 < len(grupos) else duracao, duracao,
+                  *(t for t in cede or [] if t > g[0]["inicio"]))
         _, tam = quebrar(" ".join(p["texto"] for p in g), 122, 940, 1)
         pos = f"\\an5\\pos(540,{Y_LEGENDA[layout]})\\fs{tam}"
         entrada = pos + "\\fscx82\\fscy82\\t(0,70,\\fscx100\\fscy100)"
@@ -94,7 +129,7 @@ def eventos(palavras: list[dict], exato: bool, gancho: str, textos: list[dict], 
             continue
         for k, p in enumerate(g):  # a palavra falada acende
             ate = g[k + 1]["inicio"] if k + 1 < len(g) else fim
-            texto = " ".join(f"{{\\c{cor}}}{q['texto']}{{\\c&HFFFFFF&}}" if j == k else q["texto"] for j, q in enumerate(g))
+            texto = f"{{\\c{base}}}" + " ".join(f"{{\\c{acesa}}}{q['texto']}{{\\c{base}}}" if j == k else q["texto"] for j, q in enumerate(g))
             if ate - p["inicio"] > 0.01:
                 ev.append((p["inicio"], ate, "Legenda", entrada if k == 0 else pos, texto))
     return ev

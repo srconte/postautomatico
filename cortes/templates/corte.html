@@ -20,6 +20,10 @@
     <h3 style="margin-top:26px">Vídeo <small class="mini">{{ 'mudar algo daqui monta o corte de novo' if tem_original else 'o original já saiu do servidor: esta parte não muda mais' }}</small></h3>
     <fieldset style="border:0;padding:0;margin:0" {{ 'disabled' if not tem_original }}>
     <label for="gancho">Frase na tela, no começo</label><input type="text" id="gancho" name="gancho" value="{{ c.gancho }}" maxlength="60">
+    {% if s.edicao == 'narrador' %}<h4 style="margin:20px 0 0">🎙️ Narrador</h4>
+    {% if sem_voz %}<p class="mini">⚠️ A voz não gravou (sem chave ou sem cota do Gemini hoje), então as falas saíram escritas no vídeo. Para tentar de novo, use <b>Montar de novo</b>, no fim da página.</p>{% endif %}
+    {% for f in falas %}<label for="fala_{{ loop.index0 }}">Fala {{ loop.index }} <small>({{ 'aos %d s do corte'|format([0, f.segundo - c.inicio]|max) if f else ['no começo', 'no meio', 'no final'][loop.index0] ~ ', vazio = não fala' }})</small></label><input type="text" id="fala_{{ loop.index0 }}" name="fala_{{ loop.index0 }}" value="{{ f.texto if f }}" maxlength="140">{% endfor %}
+    <label for="pausa">Congelar a imagem</label><select id="pausa" name="pausa"><option value="">Não congelar</option>{% for f in falas[1:] %}<option value="{{ loop.index }}" {{ 'selected' if f and f.pausa }}>Durante a fala {{ loop.index + 1 }}</option>{% endfor %}</select>{% endif %}
     <div class="duas" style="gap:14px"><div><label for="inicio">Começa em <small>(tempo do vídeo grande)</small></label><input type="text" id="inicio" name="inicio" value="{{ tempo(c.inicio) }}"></div>
       <div><label for="fim">Termina em</label><input type="text" id="fim" name="fim" value="{{ tempo(c.fim) }}"></div>
       <div><label for="layout">Formato</label><select id="layout" name="layout">{% for k, n in LAYOUTS.items() %}{% if k != 'facecam' or (v and v.facecam) %}<option value="{{ k }}" {{ 'selected' if c.layout == k }}>{{ n }}</option>{% endif %}{% endfor %}</select></div>
@@ -34,6 +38,8 @@
 </div></form>
 <form method="post" action="/corte/{{ c.id }}/acao" style="margin-top:14px"><input type="hidden" name="volta" value="/corte/{{ c.id }}">
   {% if c.arquivo and c.status in ('aguardando', 'aprovado', 'erro') %}<button class="btn cinza" name="acao" value="agora" onclick="return confirm('Publicar agora no YouTube?')">Publicar agora</button>{% endif %}
+  {% if tem_original and c.status in ('aguardando', 'aprovado', 'erro') %}{% if s.edicao == 'narrador' %}<button class="btn cinza" name="acao" value="narrar">🎙️ {{ 'Escrever outra narração' if c.narracao else 'Colocar narrador' }}</button>{% endif %}
+  <button class="btn cinza" name="acao" value="refazer">Montar de novo</button>{% endif %}
   <button class="btn cinza" name="acao" value="rejeitar" onclick="return confirm('Apagar este corte?')">Apagar corte</button></form>
 <script>document.querySelector('form').addEventListener('input',()=>window.recarregar=false);</script>
 {% endblock %}

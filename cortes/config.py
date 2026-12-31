@@ -59,7 +59,8 @@ CAMPOS = {
     "rodape": ("", ""),
     "cor_destaque": ("", "#FFE600"),
     "legendas": ("", True),
-    "efeitos": ("", False),                           # edição extra: zoom, som e abertura com o clímax
+    "edicao": ("", "narrador"),                       # narrador (com efeitos) | efeitos | limpo
+    "voz": ("", "Puck"),                              # voz do narrador
     "mostrar_jogo": ("", True),
     # busca de vídeos no YouTube
     "baixar_youtube": ("", False),                    # você liga no painel depois de ler os riscos
@@ -106,12 +107,18 @@ class Settings:
     rodape: str
     cor_destaque: str
     legendas: bool
-    efeitos: bool
+    edicao: str
+    voz: str
     mostrar_jogo: bool
     baixar_youtube: bool
     busca_automatica: bool
     busca_palavras: str
     canais_autorizados: str
+
+    @property
+    def efeitos(self) -> bool:
+        """Zoom, efeitos sonoros e abertura com o melhor momento."""
+        return self.edicao != "limpo"
 
     @property
     def piloto(self) -> bool:
